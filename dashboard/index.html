@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensor Node · Dashboard</title>
+<!-- MQTT.js: kết nối broker qua WebSocket ngay trong trình duyệt -->
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f5f5f3;
+    --surface: #ffffff;
+    --surface-2: #f0f0ee;
+    --border: #e4e4e0;
+    --text: #191919;
+    --text-2: #666666;
+    --grid: #ececea;
+    --axis: #c9c9c5;
+    --temp: #f47230;
+    --hum: #257de0;
+    --soil: #00b894;
+    --good: #0aac23;
+    --good-text: #006c10;
+    --warning: #fbb315;
+    --critical: #dc3c3d;
+    --pump-band: rgba(37, 125, 224, 0.10);
+    --mid-band: rgba(25, 25, 25, 0.035);
+    --seg-1: #e2e2de;
+    --seg-2: #cfcfca;
+    --seg-3: #b9b9b3;
+    --accent: #257de0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --bg: #111111; --surface: #191919; --surface-2: #222222; --border: #2e2e2e;
+      --text: #efefef; --text-2: #9c9c9c; --grid: #262626; --axis: #444444;
+      --temp: #e76624; --hum: #338ced; --soil: #00a888;
+      --good-text: #0aac23;
+      --pump-band: rgba(51, 140, 237, 0.16); --mid-band: rgba(255, 255, 255, 0.035);
+      --seg-1: #2c2c2c; --seg-2: #3a3a3a; --seg-3: #4a4a4a; --accent: #338ced;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #111111; --surface: #191919; --surface-2: #222222; --border: #2e2e2e;
+    --text: #efefef; --text-2: #9c9c9c; --grid: #262626; --axis: #444444;
+    --temp: #e76624; --hum: #338ced; --soil: #00a888;
+    --good-text: #0aac23;
+    --pump-band: rgba(51, 140, 237, 0.16); --mid-band: rgba(255, 255, 255, 0.035);
+    --seg-1: #2c2c2c; --seg-2: #3a3a3a; --seg-3: #4a4a4a; --accent: #338ced;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 16px 20px 40px; }
+
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--text-2); font-size: 13px; }
+  header .spacer { flex: 1; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+    border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+    font-size: 12.5px; white-space: nowrap;
+  }
+  .glyph {
+    display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+    font-size: 10px; font-weight: 700; color: #fff; background: var(--text-2); flex: none;
+  }
+  .glyph.good { background: var(--good); }
+  .glyph.warning { background: var(--warning); color: #191919; }
+  .glyph.critical { background: var(--critical); }
+  .glyph.info { background: var(--accent); }
+
+  .btn {
+    border: 1px solid var(--border); background: var(--surface); border-radius: 8px;
+    padding: 5px 11px; cursor: pointer; font-size: 13px;
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .btn[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
+
+  .filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .seg button { border: 0; background: transparent; padding: 5px 11px; cursor: pointer; font-size: 13px; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
+  .filters label { color: var(--text-2); font-size: 13px; }
+  .filters select { border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; background: var(--surface); }
+
+  .banner {
+    display: none; margin-bottom: 14px; padding: 9px 14px; border-radius: 10px;
+    border: 1px dashed var(--warning); background: var(--surface); font-weight: 600;
+  }
+  .banner.show { display: flex; align-items: center; gap: 8px; }
+
+  .grid-kpi { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  @media (max-width: 1100px) { .grid-kpi { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 700px) { .grid-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 460px) { .grid-kpi { grid-template-columns: 1fr; } }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .card h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-2); display: flex; align-items: center; gap: 7px; }
+  .key { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+  .key.temp { background: var(--temp); } .key.hum { background: var(--hum); } .key.soil { background: var(--soil); }
+
+  .big { font-size: 34px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .big .unit { font-size: 16px; font-weight: 500; color: var(--text-2); margin-left: 2px; }
+  .muted { color: var(--text-2); font-size: 12.5px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--surface-2); border: 1px solid var(--border);
+  }
+
+  .meter { position: relative; display: flex; gap: 2px; height: 6px; margin: 12px 0 4px; }
+  .meter span { height: 100%; }
+  .meter span:first-child { border-radius: 3px 0 0 3px; background: var(--seg-1); }
+  .meter span:nth-child(2) { background: var(--seg-2); }
+  .meter span:nth-child(3) { border-radius: 0 3px 3px 0; background: var(--seg-3); }
+  .meter i {
+    position: absolute; top: -4px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px;
+    box-shadow: 0 0 0 2px var(--surface); display: none;
+  }
+  .meter.temp i { background: var(--temp); } .meter.hum i { background: var(--hum); } .meter.soil i { background: var(--soil); }
+  .meter-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-2); }
+
+  .progress { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin: 10px 0 4px; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .25s linear; }
+
+  dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0 0; font-size: 12.5px; }
+  dl.kv dt { color: var(--text-2); }
+  dl.kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .charts { display: grid; gap: 12px; margin-bottom: 12px; }
+  .chart-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .chart-head h2 { margin: 0; }
+  .chart-head .muted { margin-left: auto; }
+  .chart { width: 100%; height: 170px; margin-top: 6px; }
+  .chart svg { display: block; overflow: visible; }
+  .chart svg:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .grid-line { stroke: var(--grid); stroke-width: 1; }
+  .axis-line { stroke: var(--axis); stroke-width: 1; }
+  .axis { fill: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .thr { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 4; opacity: .7; }
+  .thr-label { fill: var(--text-2); font-size: 10.5px; }
+  .mid-band { fill: var(--mid-band); }
+  .pump-band { fill: var(--pump-band); }
+  .pump-label { fill: var(--accent); font-size: 10px; font-weight: 600; }
+  .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .line.temp { stroke: var(--temp); } .line.hum { stroke: var(--hum); } .line.soil { stroke: var(--soil); }
+  .dot { stroke: var(--surface); stroke-width: 2; }
+  .dot.temp { fill: var(--temp); } .dot.hum { fill: var(--hum); } .dot.soil { fill: var(--soil); }
+  .hair { stroke: var(--text); stroke-width: 1; opacity: .45; }
+  .tip-bg { fill: var(--surface); stroke: var(--border); }
+  .tip-val { fill: var(--text); font-size: 13px; font-weight: 700; }
+  .tip-sub { fill: var(--text-2); font-size: 11px; }
+  .empty { fill: var(--text-2); font-size: 13px; }
+
+  .grid-bottom { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 12px; }
+  @media (max-width: 800px) { .grid-bottom { grid-template-columns: 1fr; } }
+  .log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; font-size: 13px; }
+  .log li { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-bottom: 1px solid var(--grid); }
+  .log li:last-child { border-bottom: 0; }
+  .log time { color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 62px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child, th:last-child, td:last-child { text-align: left; }
+  th { color: var(--text-2); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
+  .table-wrap { max-height: 420px; overflow: auto; }
+  #tableCard { display: none; }
+  #tableCard.show { display: block; }
+
+  dialog { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); padding: 20px; width: min(480px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog h3 { margin: 0 0 12px; }
+  dialog label { display: block; font-size: 13px; color: var(--text-2); margin: 10px 0 4px; }
+  dialog input { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+  dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  dialog p.muted { margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1>Sensor Node · Giám sát tưới cây</h1>
+      <div class="sub" id="prefixLabel"></div>
+    </div>
+    <div class="spacer"></div>
+    <span class="chip" id="chipMqtt"><span class="glyph">…</span><span>MQTT: chưa kết nối</span></span>
+    <span class="chip" id="chipGw"><span class="glyph">?</span><span>Gateway: chưa rõ</span></span>
+    <button class="btn" id="btnTheme" title="Đổi giao diện sáng/tối">Giao diện: Tự động</button>
+    <button class="btn" id="btnSettings">⚙ Cài đặt</button>
+  </header>
+
+  <div class="banner" id="demoBanner">
+    <span class="glyph warning">!</span>
+    Đang xem DỮ LIỆU MÔ PHỎNG — không phải số đo thật từ cảm biến.
+    <span class="spacer" style="flex:1"></span>
+    <button class="btn" id="btnStopDemo">Thoát mô phỏng</button>
+  </div>
+
+  <div class="filters">
+    <label>Khoảng thời gian</label>
+    <div class="seg" id="rangeSeg">
+      <button data-min="15">15 phút</button>
+      <button data-min="60" aria-pressed="true">1 giờ</button>
+      <button data-min="360">6 giờ</button>
+      <button data-min="1440">24 giờ</button>
+      <button data-min="0">Tất cả</button>
+    </div>
+    <label for="nodeSel" id="nodeSelLabel" hidden>Node</label>
+    <select id="nodeSel" hidden></select>
+    <span class="spacer" style="flex:1"></span>
+    <button class="btn" id="btnTable" aria-pressed="false">Bảng dữ liệu</button>
+    <button class="btn" id="btnCsv">Tải CSV</button>
+    <button class="btn" id="btnDemo">Mô phỏng</button>
+    <button class="btn" id="btnClear">Xoá lịch sử</button>
+  </div>
+
+  <section class="grid-kpi" aria-label="Thông số hiện tại">
+    <div class="card" id="kpi-t">
+      <h2><span class="key temp"></span>Nhiệt độ</h2>
+      <div class="big"><span class="val">—</span><span class="unit">°C</span></div>
+      <div class="row" style="margin-top:6px"><span class="pill lv">—</span><span class="muted note"></span></div>
+      <div class="meter temp"><span></span><span></span><span></span><i></i></div>
+      <div class="meter-labels"><span class="ml0"></span><span class="ml1"></span></div>
+    </div>
+    <div class="card" id="kpi-h">
+      <h2><span class="key hum"></span>Độ ẩm không khí</h2>
+      <div class="big"><span class="val">—</span><span class="unit">%</span></div>
+      <div class="row" style="margin-top:6px"><span class="pill lv">—</span><span class="muted note"></span></div>
+      <div class="meter hum"><span></span><span></span><span></span><i></i></div>
+      <div class="meter-labels"><span class="ml0"></span><span class="ml1"></span></div>
+    </div>
+    <div class="card" id="kpi-soil">
+      <h2><span class="key soil"></span>Độ ẩm đất</h2>
+      <div class="big"><span class="val">—</span><span class="unit">%</span></div>
+      <div class="row" style="margin-top:6px"><span class="pill lv">—</span><span class="muted note"></span></div>
+      <div class="meter soil"><span></span><span></span><span></span><i></i></div>
+      <div class="meter-labels"><span class="ml0"></span><span class="ml1"></span></div>
+    </div>
+    <div class="card" id="kpi-pump">
+      <h2>Máy bơm</h2>
+      <div class="row"><span class="glyph" id="pumpGlyph">–</span><span class="big" style="font-size:24px" id="pumpState">—</span></div>
+      <div class="progress"><div id="pumpBar"></div></div>
+      <div class="muted" id="pumpDetail">&nbsp;</div>
+      <div class="muted" id="pumpDecision" style="margin-top:4px"></div>
+    </div>
+    <div class="card" id="kpi-node">
+      <h2>Node cảm biến</h2>
+      <div class="row"><span class="glyph" id="nodeGlyph">?</span><span style="font-weight:650;font-size:16px" id="nodeState">Chưa có dữ liệu</span></div>
+      <dl class="kv">
+        <dt>Lần cuối</dt><dd id="nodeSeen">—</dd>
+        <dt>Gói số</dt><dd id="nodeSeq">—</dd>
+        <dt>Tín hiệu ESP-NOW</dt><dd id="nodeRssi">—</dd>
+        <dt>Mất gói</dt><dd id="nodeLost">—</dd>
+        <dt>DHT22</dt><dd id="nodeDht">—</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="charts" aria-label="Biểu đồ theo thời gian">
+    <div class="card">
+      <div class="chart-head"><h2><span class="key temp"></span>Nhiệt độ (°C)</h2><span class="muted">Vùng nền: mức Vừa · cột xanh: thời gian tưới</span></div>
+      <div class="chart" id="chart-t"></div>
+    </div>
+    <div class="card">
+      <div class="chart-head"><h2><span class="key hum"></span>Độ ẩm không khí (%)</h2></div>
+      <div class="chart" id="chart-h"></div>
+    </div>
+    <div class="card">
+      <div class="chart-head"><h2><span class="key soil"></span>Độ ẩm đất (%)</h2></div>
+      <div class="chart" id="chart-soil"></div>
+    </div>
+  </section>
+
+  <section class="grid-bottom">
+    <div class="card">
+      <h2>Nhật ký sự kiện</h2>
+      <ul class="log" id="log"></ul>
+    </div>
+    <div class="card">
+      <h2>Gateway</h2>
+      <dl class="kv">
+        <dt>Trạng thái</dt><dd id="gwState">—</dd>
+        <dt>WiFi RSSI</dt><dd id="gwRssi">—</dd>
+        <dt>Kênh WiFi / ESP-NOW</dt><dd id="gwCh">—</dd>
+        <dt>IP</dt><dd id="gwIp">—</dd>
+        <dt>Thời gian chạy</dt><dd id="gwUp">—</dd>
+        <dt>Gói đã nhận</dt><dd id="gwRx">—</dd>
+        <dt>Gói bị mất</dt><dd id="gwLost">—</dd>
+        <dt>RAM trống</dt><dd id="gwHeap">—</dd>
+        <dt>Cập nhật</dt><dd id="gwAt">—</dd>
+      </dl>
+      <h2 style="margin-top:14px">Ngưỡng phân mức (từ gateway)</h2>
+      <dl class="kv" id="cfgList"></dl>
+    </div>
+  </section>
+
+  <section class="card" id="tableCard">
+    <h2>Dữ liệu đo (mới nhất trước, trong khoảng thời gian đã chọn)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Thời gian</th><th>Gói</th><th>Nhiệt độ °C</th><th>Độ ẩm KK %</th><th>Đất %</th>
+          <th>ADC đất</th><th>RSSI dBm</th><th>Mức Đất/Nhiệt/KK</th><th>Quyết định</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm">
+    <h3>Kết nối MQTT</h3>
+    <label for="fUrl">Broker WebSocket URL</label>
+    <input id="fUrl" required placeholder="wss://broker.hivemq.com:8884/mqtt">
+    <label for="fPrefix">Tiền tố topic (phải giống MQTT_TOPIC_PREFIX trong include/secrets.h)</label>
+    <input id="fPrefix" required>
+    <label for="fUser">Username (tuỳ chọn)</label>
+    <input id="fUser" autocomplete="username">
+    <label for="fPass">Password (tuỳ chọn)</label>
+    <input id="fPass" type="password" autocomplete="current-password">
+    <p class="muted">Cài đặt được lưu trong trình duyệt này (localStorage).</p>
+    <div class="actions">
+      <button class="btn" value="cancel" formnovalidate>Huỷ</button>
+      <button class="btn primary" value="save">Lưu &amp; kết nối</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+// ======================= Cấu hình & trạng thái =======================
+const LEVEL  = ["Thấp", "Vừa", "Cao"];
+const ACTION = ["Không tưới", "Tưới ít", "Tưới nhiều"];
+const DEFAULTS = { url: "wss://broker.hivemq.com:8884/mqtt", prefix: "sensornode/demo-7f3a2c", user: "", pass: "" };
+const MAX_HISTORY = 6000;   // ~16 giờ nếu node gửi mỗi 10 giây
+const MAX_EVENTS = 150;
+
+const settings = Object.assign({}, DEFAULTS, loadJSON("sn.settings", {}));
+// Giá trị mặc định giống receiver.cpp; gateway gửi bản thật qua topic gateway/config
+const config = { soilLow: 40, soilHigh: 70, tempLow: 25, tempHigh: 32, humLow: 80, humHigh: 90,
+                 waterLittleMs: 2000, waterMuchMs: 4000, sleepS: 10 };
+
+const state = {
+  history: [], pumpSpans: [], events: [],
+  latest: {}, nodeStatus: {}, node: null,
+  gwStatus: null, stats: null, pump: null,
+  rangeMin: 60, demo: false, client: null, conn: "idle", batch: false,
+};
+
+const $ = (id) => document.getElementById(id);
+function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
+function parseJSON(s) { try { return JSON.parse(s); } catch { return null; } }
+const storeKey = () => "sn.data." + settings.prefix;
+
+function loadStore() {
+  const s = loadJSON(storeKey(), {});
+  state.history = s.history || [];
+  state.pumpSpans = s.pumpSpans || [];
+  state.events = s.events || [];
+  state.latest = {};
+  for (const r of state.history) state.latest[r.node] = r;
+  const ids = Object.keys(state.latest).map(Number);
+  state.node = ids.length ? ids[0] : null;
+}
+let saveTimer = null;
+function saveStore() {
+  if (state.demo) return;   // Không lưu dữ liệu mô phỏng
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(storeKey(), JSON.stringify({
+        history: state.history, pumpSpans: state.pumpSpans.slice(-500), events: state.events,
+      }));
+    } catch (e) { console.warn("Không lưu được lịch sử:", e); }
+  }, 500);
+}
+
+// ======================= Định dạng =======================
+const fmtTime = (ts) => new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fmtHM = (ts) => new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+const fmtDayHM = (ts) => { const d = new Date(ts); return d.getDate() + "/" + (d.getMonth() + 1) + " " + fmtHM(ts); };
+const fmtNum = (v, dec) => v == null ? "—" : Number(v).toLocaleString("vi-VN", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+function fmtAgo(ts) {
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (s < 60) return s + " giây trước";
+  if (s < 3600) return Math.floor(s / 60) + " phút trước";
+  return Math.floor(s / 3600) + " giờ " + Math.floor((s % 3600) / 60) + " phút trước";
+}
+function fmtDur(sec) {
+  sec = Math.floor(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + "h " : "") + (h || m ? m + "m " : "") + s + "s";
+}
+function classify(v, lo, hi) { return v < lo ? 0 : v > hi ? 2 : 1; }
+function setGlyph(el, level) {
+  const map = { good: "✓", warning: "!", critical: "✕", info: "•", none: "?", off: "–" };
+  el.className = "glyph " + (level === "none" || level === "off" ? "" : level);
+  el.textContent = map[level] || "?";
+}
+function setChip(chip, level, text) { setGlyph(chip.children[0], level); chip.children[1].textContent = text; }
+
+// ======================= Nhận & xử lý tin nhắn MQTT =======================
+function handle(sub, msg, retained, now) {
+  if (sub === "gateway/status") {
+    if (!retained && state.gwStatus !== msg) {
+      logEvent(msg === "online" ? "good" : "critical",
+               msg === "online" ? "Gateway đã kết nối MQTT" : "Gateway mất kết nối (LWT từ broker)", now);
+    }
+    state.gwStatus = msg;
+    renderGateway();
+    return;
+  }
+  if (sub === "gateway/config") {
+    const m = parseJSON(msg);
+    if (m) { Object.assign(config, m); renderAll(); }
+    return;
+  }
+  if (sub === "gateway/stats") {
+    const m = parseJSON(msg);
+    if (m) { state.stats = Object.assign(m, { at: retained ? null : now }); renderGateway(); }
+    return;
+  }
+  if (sub === "pump") {
+    const m = parseJSON(msg);
+    if (m) onPump(m, retained, now);
+    return;
+  }
+  const mm = sub.match(/^node\/(\d+)\/(data|status)$/);
+  if (!mm) return;
+  const id = Number(mm[1]);
+  if (state.node == null) state.node = id;
+  if (mm[2] === "status") {
+    const prev = state.nodeStatus[id];
+    state.nodeStatus[id] = msg;
+    if (!retained && prev !== msg) {
+      logEvent(msg === "online" ? "good" : "critical",
+               msg === "online" ? `Node ${id} đã kết nối với gateway` : `Node ${id} mất tín hiệu`, now);
+    }
+    renderNode(); renderNodeSelect();
+    return;
+  }
+  const m = parseJSON(msg);
+  if (m) onData(id, m, retained, now);
+}
+
+function onData(id, m, retained, now) {
+  const rec = {
+    ts: now, node: id, seq: m.seq, t: m.t, h: m.h, soil: m.soil, soilRaw: m.soilRaw,
+    dhtOk: !!m.dhtOk, rssi: m.rssi, lost: m.lost || 0, lv: m.lv, action: m.action, pumpBusy: !!m.pumpBusy,
+  };
+  if (retained) {
+    // Giá trị cuối broker lưu lại: chưa biết đo lúc nào nên chỉ hiển thị, không vẽ lên biểu đồ
+    if (!state.latest[id]) { state.latest[id] = Object.assign(rec, { ts: null }); renderAll(); }
+    return;
+  }
+  state.history.push(rec);
+  if (state.history.length > MAX_HISTORY) state.history.splice(0, state.history.length - MAX_HISTORY);
+  state.latest[id] = rec;
+  if (rec.lost > 0) logEvent("warning", `Mất ${rec.lost} gói từ node ${id} (trước gói #${rec.seq})`, now);
+  if (!rec.dhtOk) logEvent("warning", `Node ${id}: đọc DHT22 lỗi`, now);
+  saveStore();
+  renderAll();
+}
+
+function onPump(m, retained, now) {
+  if (m.on) {
+    if (retained) {
+      state.pump = { on: true, retained: true, action: m.action, durationMs: m.durationMs };
+    } else {
+      const start = now - (m.elapsedMs || 0);
+      state.pump = { on: true, action: m.action, start, end: start + m.durationMs, durationMs: m.durationMs, duty: m.duty };
+      if (!state.pumpSpans.some((s) => Math.abs(s.start - start) < 1500)) {
+        state.pumpSpans.push({ start, end: start + m.durationMs, action: m.action });
+        logEvent("info", `Bật bơm: ${ACTION[m.action] || "?"} trong ${(m.durationMs / 1000).toFixed(1)} giây`, now);
+      }
+    }
+  } else {
+    const wasLive = state.pump && state.pump.on && !state.pump.retained;
+    if (!retained && wasLive) {
+      const span = state.pumpSpans[state.pumpSpans.length - 1];
+      if (span) span.end = now;
+      logEvent("info", `Tắt bơm sau ${((m.ranMs || 0) / 1000).toFixed(1)} giây`, now);
+    }
+    state.pump = { on: false, action: m.action, ranMs: m.ranMs };
+  }
+  saveStore();
+  renderPump();
+  renderCharts();
+}
+
+function logEvent(level, text, ts) {
+  state.events.unshift({ ts: ts || Date.now(), level, text });
+  if (state.events.length > MAX_EVENTS) state.events.length = MAX_EVENTS;
+  renderLog();
+  saveStore();
+}
+
+// ======================= Kết nối broker =======================
+function setConn(kind, detail) {
+  state.conn = kind;
+  const chip = $("chipMqtt");
+  if (state.demo) return setChip(chip, "warning", "MQTT: tạm ngắt (mô phỏng)");
+  if (kind === "connected") setChip(chip, "good", "MQTT: đã kết nối");
+  else if (kind === "connecting") setChip(chip, "info", "MQTT: đang kết nối…");
+  else if (kind === "error") setChip(chip, "critical", "MQTT lỗi: " + (detail || ""));
+  else setChip(chip, "critical", "MQTT: mất kết nối");
+}
+
+function connect() {
+  disconnect();
+  if (typeof mqtt === "undefined") {
+    setConn("error", "không tải được thư viện mqtt.js (cần Internet)");
+    return;
+  }
+  setConn("connecting");
+  const c = mqtt.connect(settings.url, {
+    username: settings.user || undefined,
+    password: settings.pass || undefined,
+    clientId: "sn-dash-" + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 3000, connectTimeout: 8000, clean: true,
+  });
+  c.on("connect", () => { setConn("connected"); c.subscribe(settings.prefix + "/#", { qos: 0 }); });
+  c.on("reconnect", () => setConn("connecting"));
+  c.on("offline", () => setConn("disconnected"));
+  c.on("error", (e) => setConn("error", e && e.message));
+  c.on("message", (topic, payload, packet) => {
+    const p = settings.prefix + "/";
+    if (!topic.startsWith(p)) return;
+    handle(topic.slice(p.length), payload.toString(), !!packet.retain, Date.now());
+  });
+  state.client = c;
+}
+function disconnect() {
+  if (state.client) { state.client.end(true); state.client = null; }
+}
+
+// ======================= Hiển thị: thẻ số liệu =======================
+const KPI = [
+  { key: "t", lvKey: "temp", dec: 1, range: [0, 50], thr: () => [config.tempLow, config.tempHigh] },
+  { key: "h", lvKey: "hum", dec: 1, range: [0, 100], thr: () => [config.humLow, config.humHigh] },
+  { key: "soil", lvKey: "soil", dec: 0, range: [0, 100], thr: () => [config.soilLow, config.soilHigh] },
+];
+
+function renderKpis() {
+  if (state.batch) return;
+  const r = state.node != null ? state.latest[state.node] : null;
+  for (const k of KPI) {
+    const card = $("kpi-" + k.key);
+    const v = r ? r[k.key] : null;
+    const [lo, hi] = k.thr();
+    card.querySelector(".val").textContent = fmtNum(v, k.dec);
+    const lv = v == null ? null : (r.lv && r.lv[k.lvKey] != null ? r.lv[k.lvKey] : classify(v, lo, hi));
+    card.querySelector(".lv").textContent = lv == null ? (r && !r.dhtOk && k.key !== "soil" ? "Lỗi DHT22" : "—") : "Mức " + LEVEL[lv];
+    card.querySelector(".note").textContent = `Thấp < ${lo} · Cao > ${hi}`;
+    // Thanh 3 đoạn: Thấp | Vừa | Cao, vạch màu là giá trị hiện tại
+    const [a, b] = k.range;
+    const pct = (x) => Math.max(0, Math.min(100, (x - a) / (b - a) * 100));
+    const segs = card.querySelectorAll(".meter span");
+    segs[0].style.width = pct(lo) + "%";
+    segs[1].style.width = (pct(hi) - pct(lo)) + "%";
+    segs[2].style.flex = "1";
+    const mark = card.querySelector(".meter i");
+    if (v == null) mark.style.display = "none";
+    else { mark.style.display = "block"; mark.style.left = pct(v) + "%"; }
+    card.querySelector(".ml0").textContent = a;
+    card.querySelector(".ml1").textContent = b;
+  }
+}
+
+function renderPump() {
+  if (state.batch) return;
+  const p = state.pump;
+  const now = Date.now();
+  if (p && p.on && !p.retained && now < p.end + 3000) {
+    const left = Math.max(0, p.end - now);
+    setGlyph($("pumpGlyph"), "info");
+    $("pumpState").textContent = "Đang tưới";
+    $("pumpBar").style.width = Math.min(100, (now - p.start) / p.durationMs * 100) + "%";
+    $("pumpDetail").textContent = `${ACTION[p.action] || ""} · còn ${(left / 1000).toFixed(1)} giây · công suất ${p.duty ?? "?"}%`;
+  } else if (p && p.on && p.retained) {
+    setGlyph($("pumpGlyph"), "warning");
+    $("pumpState").textContent = "Đang tưới?";
+    $("pumpBar").style.width = "0";
+    $("pumpDetail").textContent = "Trạng thái cũ do broker lưu, chờ gateway cập nhật";
+  } else {
+    setGlyph($("pumpGlyph"), "off");
+    $("pumpState").textContent = p ? "Đang tắt" : "—";
+    $("pumpBar").style.width = "0";
+    const last = state.pumpSpans[state.pumpSpans.length - 1];
+    $("pumpDetail").textContent = last
+      ? `Lần tưới gần nhất: ${fmtDayHM(last.start)} · ${ACTION[last.action] || ""} · ${((last.end - last.start) / 1000).toFixed(1)} giây`
+      : "Chưa ghi nhận lần tưới nào";
+  }
+  const r = state.node != null ? state.latest[state.node] : null;
+  if (r && r.lv && r.action != null) {
+    $("pumpDecision").textContent =
+      `Quyết định gần nhất: ${ACTION[r.action]} (Đất ${LEVEL[r.lv.soil]} · Nhiệt ${LEVEL[r.lv.temp]} · KK ${LEVEL[r.lv.hum]})` +
+      (r.pumpBusy ? " — bỏ qua vì đang tưới" : "");
+  } else {
+    $("pumpDecision").textContent = "";
+  }
+}
+
+function nodeTimeoutMs() { return 3 * (config.sleepS + 2) * 1000; }
+
+function renderNode() {
+  if (state.batch) return;
+  const id = state.node;
+  const r = id != null ? state.latest[id] : null;
+  const status = id != null ? state.nodeStatus[id] : null;
+  const stale = r && r.ts && Date.now() - r.ts > nodeTimeoutMs();
+  if (!r && !status) {
+    setGlyph($("nodeGlyph"), "none"); $("nodeState").textContent = "Chưa có dữ liệu";
+  } else if (status === "offline" || stale) {
+    setGlyph($("nodeGlyph"), "critical"); $("nodeState").textContent = `Node ${id} mất tín hiệu`;
+  } else {
+    setGlyph($("nodeGlyph"), "good"); $("nodeState").textContent = `Node ${id} hoạt động`;
+  }
+  $("nodeSeen").textContent = r ? (r.ts ? fmtAgo(r.ts) : "không rõ (giá trị lưu)") : "—";
+  $("nodeSeq").textContent = r ? "#" + r.seq : "—";
+  $("nodeRssi").textContent = r && r.rssi != null ? r.rssi + " dBm" : "—";
+  const lost = state.history.filter((x) => x.node === id).reduce((s, x) => s + (x.lost || 0), 0);
+  $("nodeLost").textContent = r ? lost + " gói" : "—";
+  $("nodeDht").textContent = r ? (r.dhtOk ? "Bình thường" : "Lỗi đọc") : "—";
+}
+
+function renderNodeSelect() {
+  if (state.batch) return;
+  const ids = [...new Set([...Object.keys(state.latest), ...Object.keys(state.nodeStatus)].map(Number))].sort((a, b) => a - b);
+  const sel = $("nodeSel");
+  const show = ids.length > 1;
+  sel.hidden = !show; $("nodeSelLabel").hidden = !show;
+  if (!show) return;
+  sel.textContent = "";
+  for (const id of ids) {
+    const o = document.createElement("option");
+    o.value = id; o.textContent = "Node " + id;
+    if (id === state.node) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+
+function renderGateway() {
+  if (state.batch) return;
+  const st = state.gwStatus;
+  setChip($("chipGw"), st === "online" ? "good" : st === "offline" ? "critical" : "none",
+          "Gateway: " + (st === "online" ? "online" : st === "offline" ? "offline" : "chưa rõ"));
+  $("gwState").textContent = st || "—";
+  const s = state.stats;
+  $("gwRssi").textContent = s ? s.wifiRssi + " dBm" : "—";
+  $("gwCh").textContent = s ? String(s.channel) : "—";
+  $("gwIp").textContent = s ? s.ip : "—";
+  $("gwUp").textContent = s ? fmtDur(s.uptimeS + (s.at ? (Date.now() - s.at) / 1000 : 0)) : "—";
+  $("gwRx").textContent = s ? s.rx : "—";
+  $("gwLost").textContent = s ? s.lost : "—";
+  $("gwHeap").textContent = s ? Math.round(s.heap / 1024) + " KB" : "—";
+  $("gwAt").textContent = s ? (s.at ? fmtAgo(s.at) : "giá trị lưu") : "—";
+  const cl = $("cfgList");
+  cl.textContent = "";
+  const rows = [
+    ["Độ ẩm đất", `${config.soilLow} – ${config.soilHigh} %`],
+    ["Nhiệt độ", `${config.tempLow} – ${config.tempHigh} °C`],
+    ["Độ ẩm KK", `${config.humLow} – ${config.humHigh} %`],
+    ["Tưới ít / nhiều", `${config.waterLittleMs / 1000} / ${config.waterMuchMs / 1000} giây`],
+    ["Chu kỳ node", `${config.sleepS} giây`],
+  ];
+  for (const [k, v] of rows) {
+    const dt = document.createElement("dt"); dt.textContent = k;
+    const dd = document.createElement("dd"); dd.textContent = v;
+    cl.append(dt, dd);
+  }
+}
+
+function renderLog() {
+  if (state.batch) return;
+  const ul = $("log");
+  ul.textContent = "";
+  if (!state.events.length) {
+    const li = document.createElement("li"); li.className = "muted"; li.textContent = "Chưa có sự kiện.";
+    ul.appendChild(li); return;
+  }
+  for (const e of state.events.slice(0, 80)) {
+    const li = document.createElement("li");
+    const t = document.createElement("time"); t.textContent = fmtTime(e.ts);
+    const g = document.createElement("span"); setGlyph(g, e.level);
+    const s = document.createElement("span"); s.textContent = e.text;
+    li.append(t, g, s);
+    ul.appendChild(li);
+  }
+}
+
+function rowsInRange() {
+  const now = Date.now();
+  const from = state.rangeMin ? now - state.rangeMin * 60000 : -Infinity;
+  return state.history.filter((r) => r.node === state.node && r.ts >= from);
+}
+
+function renderTable() {
+  if (state.batch) return;
+  if (!$("tableCard").classList.contains("show")) return;
+  const tb = $("tbody");
+  tb.textContent = "";
+  const rows = rowsInRange().slice(-300).reverse();
+  for (const r of rows) {
+    const tr = document.createElement("tr");
+    const cells = [
+      fmtDayHM(r.ts) + ":" + String(new Date(r.ts).getSeconds()).padStart(2, "0"), "#" + r.seq,
+      fmtNum(r.t, 1), fmtNum(r.h, 1), fmtNum(r.soil, 0), r.soilRaw ?? "—", r.rssi ?? "—",
+      r.lv ? `${LEVEL[r.lv.soil]} / ${LEVEL[r.lv.temp]} / ${LEVEL[r.lv.hum]}` : "—",
+      (ACTION[r.action] ?? "—") + (r.pumpBusy ? " (đang tưới)" : ""),
+    ];
+    for (const c of cells) { const td = document.createElement("td"); td.textContent = c; tr.appendChild(td); }
+    tb.appendChild(tr);
+  }
+  if (!rows.length) {
+    const tr = document.createElement("tr"); const td = document.createElement("td");
+    td.colSpan = 9; td.textContent = "Không có dữ liệu trong khoảng thời gian này."; td.className = "muted";
+    tr.appendChild(td); tb.appendChild(tr);
+  }
+}
+
+// ======================= Biểu đồ (SVG) =======================
+const NS = "http://www.w3.org/2000/svg";
+function S(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const CHARTS = [
+  { key: "t", cls: "temp", name: "Nhiệt độ", unit: "°C", dec: 1, fixed: null, thr: () => [config.tempLow, config.tempHigh] },
+  { key: "h", cls: "hum", name: "Độ ẩm KK", unit: "%", dec: 1, fixed: [0, 100], thr: () => [config.humLow, config.humHigh] },
+  { key: "soil", cls: "soil", name: "Độ ẩm đất", unit: "%", dec: 0, fixed: [0, 100], thr: () => [config.soilLow, config.soilHigh] },
+];
+let view = { rows: [], x0: 0, x1: 1 };
+let hoverIdx = null;
+
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+function autoY(vals, thr) {
+  let lo = Math.min(...vals, thr[0]), hi = Math.max(...vals, thr[1]);
+  const step = niceStep(Math.max(hi - lo, 4) / 4);
+  return [Math.floor((lo - step * 0.3) / step) * step, Math.ceil((hi + step * 0.3) / step) * step];
+}
+
+function renderCharts() {
+  if (state.batch) return;
+  const rows = rowsInRange();
+  const now = Date.now();
+  let x0 = state.rangeMin ? now - state.rangeMin * 60000 : (rows.length ? rows[0].ts : now - 3600000);
+  if (now - x0 < 60000) x0 = now - 60000;
+  view = { rows, x0, x1: now };
+  if (hoverIdx != null && hoverIdx >= rows.length) hoverIdx = null;
+  for (const c of CHARTS) drawChart(c);
+  if (hoverIdx != null) showHover(hoverIdx);
+}
+
+function drawChart(c) {
+  const host = $("chart-" + c.key);
+  const W = Math.max(host.clientWidth, 260), H = 170;
+  const m = { l: 40, r: 64, t: 12, b: 24 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const { rows, x0, x1 } = view;
+  host.textContent = "";
+  const svg = S("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: "img",
+    "aria-label": `${c.name} theo thời gian. Dùng phím mũi tên trái/phải để xem từng điểm.` }, host);
+
+  const vals = rows.map((r) => r[c.key]).filter((v) => v != null);
+  const [lo, hi] = c.thr();
+  const [y0, y1] = c.fixed || autoY(vals.length ? vals : [lo, hi], [lo, hi]);
+  const X = (ts) => m.l + (ts - x0) / (x1 - x0) * pw;
+  const Y = (v) => m.t + (1 - (v - y0) / (y1 - y0)) * ph;
+  const clampX = (x) => Math.max(m.l, Math.min(m.l + pw, x));
+
+  // Vùng mức "Vừa" giữa 2 ngưỡng
+  S("rect", { class: "mid-band", x: m.l, width: pw, y: Y(Math.min(hi, y1)), height: Math.max(0, Y(Math.max(lo, y0)) - Y(Math.min(hi, y1))) }, svg);
+
+  // Các khoảng thời gian máy bơm chạy
+  for (const s of state.pumpSpans) {
+    if (s.end < x0 || s.start > x1) continue;
+    const xa = clampX(X(s.start)), xb = clampX(X(s.end));
+    S("rect", { class: "pump-band", x: xa, y: m.t, width: Math.max(3, xb - xa), height: ph }, svg);
+  }
+
+  // Lưới & trục Y
+  const step = niceStep((y1 - y0) / 4);
+  for (let v = Math.ceil(y0 / step) * step; v <= y1 + 1e-9; v += step) {
+    S("line", { class: "grid-line", x1: m.l, x2: m.l + pw, y1: Y(v), y2: Y(v) }, svg);
+    const t = S("text", { class: "axis", x: m.l - 6, y: Y(v) + 4, "text-anchor": "end" }, svg);
+    t.textContent = Math.round(v * 10) / 10;
+  }
+  S("line", { class: "axis-line", x1: m.l, x2: m.l + pw, y1: m.t + ph, y2: m.t + ph }, svg);
+
+  // Trục X: chọn bước thời gian để có tối đa ~6 nhãn
+  const spanMin = (x1 - x0) / 60000;
+  const stepMin = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440].find((s) => spanMin / s <= 6) || 2880;
+  const stepMs = stepMin * 60000;
+  const tz = new Date().getTimezoneOffset() * 60000;
+  for (let ts = Math.ceil((x0 - tz) / stepMs) * stepMs + tz; ts <= x1; ts += stepMs) {
+    const x = X(ts);
+    if (x < m.l + 14 || x > m.l + pw - 14) continue;
+    S("line", { class: "axis-line", x1: x, x2: x, y1: m.t + ph, y2: m.t + ph + 4 }, svg);
+    const t = S("text", { class: "axis", x, y: H - 6, "text-anchor": "middle" }, svg);
+    t.textContent = spanMin > 1440 ? fmtDayHM(ts) : fmtHM(ts);
+  }
+
+  // Đường ngưỡng (nét đứt) + nhãn
+  // Nhãn đặt ở lề phải, ngoài vùng vẽ, để không đè lên đường dữ liệu
+  const thrY = { lo: Y(lo) + 4, hi: Y(hi) + 4 };
+  if (thrY.lo - thrY.hi < 12) { const mid = (thrY.lo + thrY.hi) / 2; thrY.lo = mid + 6; thrY.hi = mid - 6; }
+  for (const [v, name, ty] of [[lo, "Thấp", thrY.lo], [hi, "Cao", thrY.hi]]) {
+    if (v < y0 || v > y1) continue;
+    S("line", { class: "thr", x1: m.l, x2: m.l + pw, y1: Y(v), y2: Y(v) }, svg);
+    const t = S("text", { class: "thr-label", x: m.l + pw + 6, y: ty }, svg);
+    t.textContent = `${name} ${v}${c.unit}`;
+  }
+
+  if (!vals.length) {
+    const t = S("text", { class: "empty", x: m.l + pw / 2, y: m.t + ph / 2, "text-anchor": "middle" }, svg);
+    t.textContent = "Chưa có dữ liệu trong khoảng thời gian này";
+  } else {
+    // Đường dữ liệu: ngắt nét khi node mất tín hiệu (khoảng trống lớn) hoặc DHT lỗi
+    const gap = Math.max(nodeTimeoutMs(), 30000);
+    let d = "", prev = null;
+    for (const r of rows) {
+      const v = r[c.key];
+      if (v == null) { prev = null; continue; }
+      const cmd = prev && r.ts - prev.ts <= gap ? "L" : "M";
+      d += `${cmd}${X(r.ts).toFixed(1)},${Y(v).toFixed(1)}`;
+      prev = r;
+    }
+    S("path", { class: "line " + c.cls, d }, svg);
+    const last = [...rows].reverse().find((r) => r[c.key] != null);
+    S("circle", { class: "dot " + c.cls, cx: X(last.ts), cy: Y(last[c.key]), r: 4 }, svg);
+  }
+
+  // Lớp hover: đường dóng + điểm + chú thích giá trị
+  const hov = S("g", { visibility: "hidden" }, svg);
+  const hair = S("line", { class: "hair", y1: m.t, y2: m.t + ph }, hov);
+  const dot = S("circle", { class: "dot " + c.cls, r: 4.5 }, hov);
+  const tip = S("g", {}, hov);
+  const tipBg = S("rect", { class: "tip-bg", rx: 6, height: 38 }, tip);
+  const tipVal = S("text", { class: "tip-val", x: 8, y: 16 }, tip);
+  const tipSub = S("text", { class: "tip-sub", x: 8, y: 31 }, tip);
+  c.ui = { hov, hair, dot, tip, tipBg, tipVal, tipSub, X, Y, m, pw, ph, y0, y1 };
+
+  // Vùng bắt chuột phủ toàn bộ vùng vẽ (lớn hơn đường 2px nhiều)
+  const hit = S("rect", { x: m.l, y: 0, width: pw, height: H, fill: "transparent" }, svg);
+  hit.addEventListener("pointermove", (e) => {
+    const rect = svg.getBoundingClientRect();
+    const ts = x0 + ((e.clientX - rect.left) - m.l) / pw * (x1 - x0);
+    const i = nearestIdx(ts);
+    if (i != null) { hoverIdx = i; showHover(i); }
+  });
+  hit.addEventListener("pointerleave", hideHover);
+  svg.addEventListener("keydown", (e) => {
+    if (!rows.length) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const i = hoverIdx == null ? rows.length - 1 : hoverIdx + (e.key === "ArrowLeft" ? -1 : 1);
+      hoverIdx = Math.max(0, Math.min(rows.length - 1, i));
+      showHover(hoverIdx);
+    } else if (e.key === "Escape") hideHover();
+  });
+  svg.addEventListener("focus", () => { if (rows.length) { if (hoverIdx == null) hoverIdx = rows.length - 1; showHover(hoverIdx); } });
+  svg.addEventListener("blur", hideHover);
+}
+
+function nearestIdx(ts) {
+  const rows = view.rows;
+  if (!rows.length) return null;
+  let lo = 0, hi = rows.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (rows[mid].ts < ts) lo = mid; else hi = mid; }
+  return Math.abs(rows[lo].ts - ts) <= Math.abs(rows[hi].ts - ts) ? lo : hi;
+}
+
+// Đồng bộ đường dóng trên cả 3 biểu đồ để so sánh cùng thời điểm
+function showHover(i) {
+  const r = view.rows[i];
+  if (!r) return;
+  for (const c of CHARTS) {
+    const u = c.ui;
+    if (!u) continue;
+    const x = u.X(r.ts);
+    const v = r[c.key];
+    u.hov.setAttribute("visibility", "visible");
+    u.hair.setAttribute("x1", x); u.hair.setAttribute("x2", x);
+    if (v == null) u.dot.setAttribute("visibility", "hidden");
+    else { u.dot.setAttribute("visibility", "visible"); u.dot.setAttribute("cx", x); u.dot.setAttribute("cy", u.Y(v)); }
+    u.tipVal.textContent = v == null ? "Không có số đo" : `${fmtNum(v, c.dec)} ${c.unit}`;
+    u.tipSub.textContent = `${c.name} · ${fmtTime(r.ts)} · gói #${r.seq}`;
+    const w = Math.max(u.tipVal.getComputedTextLength(), u.tipSub.getComputedTextLength()) + 16;
+    u.tipBg.setAttribute("width", w);
+    let tx = x + 10;
+    if (tx + w > u.m.l + u.pw) tx = x - 10 - w;
+    u.tip.setAttribute("transform", `translate(${tx},${u.m.t + 2})`);
+  }
+}
+function hideHover() {
+  hoverIdx = null;
+  for (const c of CHARTS) if (c.ui) c.ui.hov.setAttribute("visibility", "hidden");
+}
+
+function renderAll() {
+  if (state.batch) return;
+  $("prefixLabel").textContent = "Topic: " + settings.prefix + "/#";
+  renderKpis(); renderPump(); renderNode(); renderNodeSelect(); renderGateway(); renderLog();
+  renderCharts(); renderTable();
+}
+
+// ======================= Chế độ mô phỏng =======================
+// Sinh dữ liệu giả cùng định dạng gateway gửi, đi qua đúng hàm handle() như dữ liệu thật.
+const RULES = [
+  [[2, 2, 1], [2, 1, 0], [1, 0, 0]],
+  [[1, 1, 0], [1, 0, 0], [1, 0, 0]],
+  [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+];
+let demoTimer = null, demoSim = null;
+function demoStep(now, live) {
+  const s = demoSim;
+  const hour = new Date(now).getHours() + new Date(now).getMinutes() / 60;
+  const daily = Math.sin((hour - 9) / 24 * 2 * Math.PI);
+  s.t = 28 + 5 * daily + (Math.random() - 0.5) * 0.4;
+  s.h = 84 - 7 * daily + (Math.random() - 0.5) * 1.2;
+  s.soil = Math.max(5, s.soil - 0.12 - Math.random() * 0.08);
+  s.seq++;
+  const dhtOk = Math.random() > 0.01;
+  const lost = Math.random() > 0.985 ? 1 : 0;
+  s.seq += lost;
+  const lv = { soil: classify(s.soil, config.soilLow, config.soilHigh), temp: dhtOk ? classify(s.t, config.tempLow, config.tempHigh) : 1,
+               hum: dhtOk ? classify(s.h, config.humLow, config.humHigh) : 1 };
+  const action = RULES[lv.soil][lv.temp][lv.hum];
+  const busy = now < s.pumpEnd;
+  const msg = { node: 1, seq: s.seq, t: dhtOk ? +s.t.toFixed(1) : null, h: dhtOk ? +s.h.toFixed(1) : null,
+    soil: Math.round(s.soil), soilRaw: Math.round(3500 - s.soil * 22), dhtOk, rssi: -55 - Math.round(Math.random() * 15),
+    lost, lv, action, pumpBusy: busy };
+  handle("node/1/data", JSON.stringify(msg), false, now);
+  if (action && !busy) {
+    const dur = action === 2 ? config.waterMuchMs : config.waterLittleMs;
+    s.pumpEnd = now + dur;
+    s.soil = Math.min(95, s.soil + (action === 2 ? 14 : 7));
+    handle("pump", JSON.stringify({ on: true, action, durationMs: dur, elapsedMs: 0, duty: 100 }), false, now);
+    const stop = () => handle("pump", JSON.stringify({ on: false, action, ranMs: dur }), false, now + dur);
+    if (live) setTimeout(stop, dur); else stop();
+  }
+}
+function startDemo() {
+  disconnect();
+  state.demo = true;
+  state.history = []; state.pumpSpans = []; state.events = []; state.latest = {}; state.nodeStatus = {};
+  state.node = 1; state.pump = null;
+  $("demoBanner").classList.add("show");
+  $("btnDemo").setAttribute("aria-pressed", "true");
+  setConn("idle");
+  handle("gateway/status", "online", false, Date.now());
+  handle("gateway/stats", JSON.stringify({ uptimeS: 7200, wifiRssi: -61, channel: 6, ip: "192.168.1.50", rx: 720, lost: 4, heap: 210000 }), false, Date.now());
+  handle("node/1/status", "online", false, Date.now());
+  demoSim = { t: 27, h: 85, soil: 62, seq: 0, pumpEnd: 0 };
+  const now = Date.now();
+  state.batch = true;   // Sinh ~1000 điểm: tắt vẽ lại đến khi xong
+  for (let ts = now - 3 * 3600000; ts < now; ts += config.sleepS * 1000) demoStep(ts, false);
+  state.batch = false;
+  renderAll();
+  demoTimer = setInterval(() => demoStep(Date.now(), true), 3000);
+}
+function stopDemo() {
+  clearInterval(demoTimer); demoTimer = null;
+  state.demo = false;
+  state.gwStatus = null; state.stats = null; state.pump = null; state.nodeStatus = {};
+  $("demoBanner").classList.remove("show");
+  $("btnDemo").setAttribute("aria-pressed", "false");
+  loadStore();
+  renderAll();
+  connect();
+}
+
+// ======================= Điều khiển giao diện =======================
+$("rangeSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  for (const x of $("rangeSeg").children) x.setAttribute("aria-pressed", x === b ? "true" : "false");
+  state.rangeMin = Number(b.dataset.min);
+  hoverIdx = null;
+  renderCharts(); renderTable();
+});
+$("nodeSel").addEventListener("change", (e) => { state.node = Number(e.target.value); hoverIdx = null; renderAll(); });
+$("btnTable").addEventListener("click", (e) => {
+  const on = $("tableCard").classList.toggle("show");
+  e.currentTarget.setAttribute("aria-pressed", String(on));
+  renderTable();
+});
+$("btnCsv").addEventListener("click", () => {
+  const head = "thoi_gian,node,seq,nhiet_do_C,do_am_kk_pct,do_am_dat_pct,adc_dat,rssi_dBm,dht_ok,muc_dat,muc_nhiet,muc_kk,quyet_dinh\n";
+  const body = rowsInRange().map((r) => [new Date(r.ts).toISOString(), r.node, r.seq, r.t ?? "", r.h ?? "", r.soil, r.soilRaw, r.rssi,
+    r.dhtOk ? 1 : 0, r.lv ? LEVEL[r.lv.soil] : "", r.lv ? LEVEL[r.lv.temp] : "", r.lv ? LEVEL[r.lv.hum] : "", ACTION[r.action] ?? ""].join(",")).join("\n");
+  const blob = new Blob(["﻿" + head + body], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `sensornode_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$("btnDemo").addEventListener("click", () => (state.demo ? stopDemo() : startDemo()));
+$("btnStopDemo").addEventListener("click", stopDemo);
+$("btnClear").addEventListener("click", () => {
+  if (!confirm("Xoá toàn bộ lịch sử đo và nhật ký đã lưu trong trình duyệt này?")) return;
+  state.history = []; state.pumpSpans = []; state.events = []; state.latest = {};
+  if (!state.demo) localStorage.removeItem(storeKey());
+  renderAll();
+});
+
+const THEMES = ["auto", "light", "dark"];
+const THEME_NAME = { auto: "Tự động", light: "Sáng", dark: "Tối" };
+function applyTheme(t) {
+  if (t === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+  $("btnTheme").textContent = "Giao diện: " + THEME_NAME[t];
+  localStorage.setItem("sn.theme", t);
+}
+$("btnTheme").addEventListener("click", () => {
+  const cur = localStorage.getItem("sn.theme") || "auto";
+  applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % 3]);
+});
+
+$("btnSettings").addEventListener("click", () => {
+  $("fUrl").value = settings.url; $("fPrefix").value = settings.prefix;
+  $("fUser").value = settings.user; $("fPass").value = settings.pass;
+  $("dlg").showModal();
+});
+$("dlg").addEventListener("close", () => {
+  if ($("dlg").returnValue !== "save") return;
+  settings.url = $("fUrl").value.trim();
+  settings.prefix = $("fPrefix").value.trim().replace(/\/+$/, "");
+  settings.user = $("fUser").value;
+  settings.pass = $("fPass").value;
+  localStorage.setItem("sn.settings", JSON.stringify(settings));
+  if (state.demo) { stopDemo(); return; }
+  state.gwStatus = null; state.stats = null; state.pump = null; state.nodeStatus = {};
+  loadStore();
+  renderAll();
+  connect();
+});
+
+// Cập nhật đồng hồ đếm ngược bơm, "x giây trước", và trượt cửa sổ thời gian
+setInterval(() => { renderPump(); renderNode(); renderGateway(); }, 500);
+setInterval(() => { if (hoverIdx == null) renderCharts(); }, 15000);
+let resizeTimer = null;
+new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderCharts, 120); }).observe(document.querySelector(".charts"));
+
+// ======================= Khởi động =======================
+applyTheme(localStorage.getItem("sn.theme") || "auto");
+loadStore();
+renderAll();
+if (location.hash === "#demo") startDemo();   // Mở index.html#demo để xem thử không cần phần cứng
+else connect();
+</script>
+</body>
+</html>

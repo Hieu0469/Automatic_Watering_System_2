@@ -32,7 +32,7 @@
 uint8_t receiverMac[] = {0xEC, 0x94, 0xCB, 0x66, 0x91, 0x34};
 
 // ==================== Cấu hình kết nối lại ====================
-#define MAX_RETRIES       3    // Số lần gửi lại khi bên nhận không phản hồi (ACK)
+#define MAX_RETRIES       10    // Số lần gửi lại khi bên nhận không phản hồi (ACK)
 #define ACK_TIMEOUT_MS    100  // Thời gian chờ ACK cho mỗi lần gửi
 #define LINK_LOST_CYCLES  3    // Số lần thức dậy gửi thất bại liên tiếp -> coi là mất kết nối
 #define MAX_WIFI_CHANNEL  13   // Quét kênh 1..13 khi mất kết nối
