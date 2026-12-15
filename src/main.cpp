@@ -20,6 +20,7 @@
 #define DHT_TYPE       DHT22
 #define SOIL_PIN       34     // Chân AO của cảm biến độ ẩm đất (bắt buộc ADC1: GPIO32-39, ADC2 xung đột WiFi)
 #define PUMP_PIN       26     // Điều khiển máy bơm (trước đây là GPIO4 trên board nhận, nay GPIO4 dùng cho DHT22)
+#define BUTTON_PIN     27     // Nút bấm giữ để bơm: 1 chân nút vào GPIO27, chân kia vào GND (dùng trở kéo lên bên trong)
 #define LED_PIN        2      // LED onboard: sáng khi đã kết nối MQTT
 
 // ===== ĐO CẢM BIẾN =====
@@ -33,6 +34,11 @@
 #define SOIL_WET_VALUE 1300
 #define SOIL_SAMPLES   10         // Số mẫu lấy trung bình
 
+// ADC nằm ngoài khoảng này -> coi như cảm biến đất chưa kết nối / đứt dây / chập.
+// Phải rộng hơn khoảng SOIL_WET_VALUE..SOIL_DRY_VALUE để không báo nhầm.
+#define SOIL_RAW_MIN   300
+#define SOIL_RAW_MAX   4000
+
 struct SensorData {
   uint32_t seq;           // Số thứ tự lần đo (về 0 khi khởi động lại)
   float    temperature;   // °C
@@ -40,6 +46,7 @@ struct SensorData {
   uint16_t soilRaw;       // Giá trị ADC thô (0-4095)
   uint8_t  soilPercent;   // % độ ẩm đất (0-100)
   bool     dhtOk;         // false = đọc DHT22 lỗi
+  bool     soilOk;        // false = ADC cảm biến đất ngoài khoảng hợp lệ
 };
 
 DHT dht(DHT_PIN, DHT_TYPE);
@@ -72,10 +79,11 @@ uint32_t dhtErrorCount = 0;   // Số lần đọc DHT22 lỗi
 #define WATER_MAX_MS   120000      // Tối đa 2 phút mỗi lần tưới
 
 enum Level  { LV_LOW = 0, LV_MID = 1, LV_HIGH = 2 };
-enum Action { NO_WATER = 0, WATER_LITTLE = 1, WATER_MUCH = 2 };
+// WATER_MANUAL: giữ nút bấm, WATER_REMOTE: bật từ dashboard. Hai giá trị này không được có trong bảng luật
+enum Action { NO_WATER = 0, WATER_LITTLE = 1, WATER_MUCH = 2, WATER_MANUAL = 3, WATER_REMOTE = 4 };
 
 const char *LEVEL_NAME[]  = { "Thap", "Vua", "Cao" };
-const char *ACTION_NAME[] = { "Khong tuoi", "Tuoi it", "Tuoi nhieu" };
+const char *ACTION_NAME[] = { "Khong tuoi", "Tuoi it", "Tuoi nhieu", "Thu cong (giu nut)", "Tu dashboard" };
 
 // Bảng quyết định mặc định: DEFAULT_RULES[độ ẩm đất][nhiệt độ][độ ẩm KK]
 // Chỉ số theo thứ tự Level: 0 = Thấp, 1 = Vừa, 2 = Cao
@@ -212,6 +220,19 @@ unsigned long pumpDurationMs = 0;
 unsigned long pumpLastLogMs = 0;
 Action pumpAction = NO_WATER;
 
+// ===== NÚT BẤM TAY =====
+#define BUTTON_DEBOUNCE_MS 30
+#define REMOTE_MAX_MS      120000   // Thời gian bơm tối đa cho mỗi lệnh từ dashboard
+#define MANUAL_MAX_MS      120000   // Giữ nút quá lâu / nút bị kẹt: tự ngắt bơm, phải nhả ra rồi bấm lại
+
+bool buttonRaw    = false;          // Trạng thái đọc gần nhất (true = đang bấm)
+bool buttonStable = false;          // Trạng thái sau khi chống dội
+unsigned long buttonChangeMs = 0;
+
+void pumpStart(Action act, unsigned long durationMs);
+void pumpStop();
+void publishPump();
+
 // ===== WIFI + MQTT =====
 // Topic (P = MQTT_TOPIC_PREFIX), "retain" để dashboard mở ra là thấy giá trị cuối ngay:
 //   P/gateway/status        "online" / "offline" (LWT)               retain
@@ -220,6 +241,9 @@ Action pumpAction = NO_WATER;
 //   P/gateway/config/ack    phản hồi: áp dụng được hay bị từ chối
 //   P/gateway/stats         uptime, RSSI WiFi, số lần đo (JSON)      30 giây/lần
 //   P/node/<id>/data        số đo + quyết định tưới (JSON)           retain
+//   P/pump/set              <- dashboard bật/tắt bơm: {"id","on":true,"durationMs"} hoặc {"id","on":false}
+//                           KHÔNG được gửi retain, nếu không bơm sẽ chạy lại mỗi lần board kết nối
+//   P/pump/ack              phản hồi: {"id","ok","error"}
 //   P/pump                  trạng thái máy bơm (JSON)                retain
 // Giữ tên topic "gateway/..." và "node/<id>/..." như bản 2 board để tương thích với dashboard.
 #define WIFI_CONNECT_TIMEOUT_MS 15000
@@ -261,8 +285,7 @@ void publishConfig() {
 
 // Dashboard gửi cấu hình mới vào P/gateway/config/set (JSON, có "id" để khớp phản hồi).
 // Thiết bị trả lời ở P/gateway/config/ack: {"id":..., "ok":true/false, "error":..., "rev":...}
-void onMqttMessage(char *t, byte *payload, unsigned int len) {
-  if (topic("gateway/config/set") != t) return;
+void onConfigSet(const byte *payload, unsigned int len) {
   JsonDocument doc;
   // Ép kiểu const char* để ArduinoJson SAO CHÉP dữ liệu: payload nằm trong bộ đệm của
   // PubSubClient và sẽ bị ghi đè khi publish phản hồi bên dưới.
@@ -288,6 +311,46 @@ void onMqttMessage(char *t, byte *payload, unsigned int len) {
   serializeJson(ack, buf, sizeof(buf));
   mqttPublish(topic("gateway/config/ack"), buf);
   if (ok) publishConfig();
+}
+
+// Lệnh bật/tắt bơm từ dashboard. Luôn có giới hạn thời gian nên mất mạng giữa chừng bơm vẫn tự tắt.
+void onPumpSet(const byte *payload, unsigned int len) {
+  JsonDocument doc;
+  DeserializationError de = deserializeJson(doc, (const char *)payload, len);
+  String id = de ? "" : String(doc["id"] | "");
+  const char *err = nullptr;
+
+  if (de || !doc["on"].is<bool>()) {
+    err = "Lenh khong hop le";
+  } else if (doc["on"].as<bool>()) {
+    uint32_t ms = doc["durationMs"] | 0U;
+    if (ms < WATER_MIN_MS || ms > REMOTE_MAX_MS) {
+      err = "Thoi gian bom phai tu 0.5 den 120 giay";
+    } else if (buttonStable) {
+      err = "Nut bam tren thiet bi dang duoc giu";
+    } else {
+      if (pumpRunning) pumpStop();   // Thay lượt tưới đang chạy
+      pumpStart(WATER_REMOTE, ms);
+    }
+  } else if (pumpRunning) {
+    pumpStop();                      // Tắt được mọi lượt bơm, kể cả tưới tự động
+  } else {
+    publishPump();                   // Bơm đã tắt sẵn: gửi lại trạng thái cho dashboard
+  }
+  if (err) Serial.printf("[MQTT] Tu choi lenh bom: %s\n", err);
+
+  JsonDocument ack;
+  ack["id"] = id;
+  ack["ok"] = err == nullptr;
+  if (err) ack["error"] = err;
+  char buf[160];
+  serializeJson(ack, buf, sizeof(buf));
+  mqttPublish(topic("pump/ack"), buf);
+}
+
+void onMqttMessage(char *t, byte *payload, unsigned int len) {
+  if (topic("gateway/config/set") == t) onConfigSet(payload, len);
+  else if (topic("pump/set") == t)      onPumpSet(payload, len);
 }
 
 // on=true: vừa bật (kèm thời lượng); on=false: vừa tắt (kèm thời gian đã tưới)
@@ -341,7 +404,8 @@ void mqttLoop() {
 
   // mqtt.connect() có thể chặn vài giây nếu broker không phản hồi:
   // không thử lúc đang tưới để bơm luôn tắt đúng giờ.
-  if (pumpRunning) return;
+  // Cũng không thử khi nút vừa được bấm và còn đang chống dội, để bơm bật ngay.
+  if (pumpRunning || buttonRaw != buttonStable) return;
   unsigned long now = millis();
   if (lastMqttAttemptMs != 0 && now - lastMqttAttemptMs < MQTT_RETRY_MS) return;
   lastMqttAttemptMs = now;
@@ -360,6 +424,7 @@ void mqttLoop() {
     Serial.println(" OK");
     mqttPublish(willTopic, "online", true);
     mqtt.subscribe(topic("gateway/config/set").c_str(), 1);
+    mqtt.subscribe(topic("pump/set").c_str(), 0);
     publishConfig();
     publishPump();
     publishStats();
@@ -369,7 +434,7 @@ void mqttLoop() {
   }
 }
 
-void publishSensorData(const SensorData &p, Level soil, Level temp, Level hum, Action act) {
+void publishSensorData(const SensorData &p, Level soil, Level temp, Level hum, Action act, bool blocked) {
   char t[12], h[12];
   if (p.dhtOk) {
     snprintf(t, sizeof(t), "%.1f", p.temperature);
@@ -381,10 +446,10 @@ void publishSensorData(const SensorData &p, Level soil, Level temp, Level hum, A
   char buf[320];
   snprintf(buf, sizeof(buf),
            "{\"node\":%d,\"seq\":%lu,\"t\":%s,\"h\":%s,\"soil\":%d,\"soilRaw\":%d,"
-           "\"dhtOk\":%s,\"rssi\":%d,\"lv\":{\"soil\":%d,\"temp\":%d,\"hum\":%d},"
+           "\"dhtOk\":%s,\"soilOk\":%s,\"blocked\":%s,\"rssi\":%d,\"lv\":{\"soil\":%d,\"temp\":%d,\"hum\":%d},"
            "\"action\":%d,\"pumpBusy\":%s,\"gwUptimeS\":%lu}",
            NODE_ID, (unsigned long)p.seq, t, h, p.soilPercent, p.soilRaw,
-           p.dhtOk ? "true" : "false", WiFi.RSSI(), soil, temp, hum, act,
+           p.dhtOk ? "true" : "false", p.soilOk ? "true" : "false", blocked ? "true" : "false", WiFi.RSSI(), soil, temp, hum, act,
            pumpRunning ? "true" : "false", millis() / 1000);
   if (!mqttPublish(topic("node/" + String(NODE_ID) + "/data"), buf, true)) {
     Serial.println("   (MQTT chua ket noi, khong gui len dashboard)");
@@ -447,20 +512,49 @@ void pumpUpdate() {
   }
 }
 
+// Giữ nút: bơm chạy, nhả nút: bơm tắt. Chạy được cả khi cảm biến lỗi hoặc mất WiFi.
+void buttonUpdate() {
+  bool raw = digitalRead(BUTTON_PIN) == LOW;
+  unsigned long now = millis();
+  if (raw != buttonRaw) {
+    buttonRaw = raw;
+    buttonChangeMs = now;
+  }
+  if (buttonRaw == buttonStable || now - buttonChangeMs < BUTTON_DEBOUNCE_MS) return;
+
+  buttonStable = buttonRaw;
+  if (buttonStable) {
+    if (pumpRunning) pumpStop();    // Đang tưới tự động: chuyển sang điều khiển tay
+    pumpStart(WATER_MANUAL, MANUAL_MAX_MS);
+  } else if (pumpRunning && pumpAction == WATER_MANUAL) {
+    pumpStop();
+  }
+}
+
 // Quyết định tưới dựa vào 3 thông số vừa đo
 void handleIrrigation(const SensorData &p) {
   Level soil = classify(p.soilPercent, cfg.soilLow, cfg.soilHigh);
-  // Lỗi DHT22: coi nhiệt độ và độ ẩm KK ở mức Vừa, vẫn tưới được theo độ ẩm đất
+  // Lỗi DHT22: tạm ghi mức Vừa để hiển thị, việc tưới bị chặn ở dưới
   Level temp = p.dhtOk ? classify(p.temperature, cfg.tempLow, cfg.tempHigh) : LV_MID;
   Level hum  = p.dhtOk ? classify(p.humidity, cfg.humLow, cfg.humHigh) : LV_MID;
   Action act = (Action)cfg.rules[soil][temp][hum];
 
   Serial.printf("   Dat: %s | Nhiet do: %s | Do am KK: %s%s => %s\n",
                 LEVEL_NAME[soil], LEVEL_NAME[temp], LEVEL_NAME[hum],
-                p.dhtOk ? "" : " (DHT loi, mac dinh Vua)", ACTION_NAME[act]);
+                p.dhtOk ? "" : " (DHT loi)", ACTION_NAME[act]);
 
   // Gửi trước khi bật bơm: pumpBusy = true nghĩa là quyết định này bị bỏ qua vì đang tưới
-  publishSensorData(p, soil, temp, hum, act);
+  bool blocked = !p.dhtOk || !p.soilOk;
+  publishSensorData(p, soil, temp, hum, act, blocked);
+
+  if (blocked) {
+    Serial.printf("   !! CHAN TUOI TU DONG do loi cam bien:%s%s\n",
+                  p.soilOk ? "" : " [do am dat]", p.dhtOk ? "" : " [DHT22]");
+    // Cảm biến đất hỏng giữa chừng: dừng luôn lượt tưới tự động đang chạy.
+    // Không dừng vì DHT22: nó có thể đọc lỗi thoáng qua do nhiễu khi bơm chạy.
+    if (!p.soilOk && pumpRunning && pumpAction != WATER_MANUAL && pumpAction != WATER_REMOTE) pumpStop();
+    return;
+  }
 
   if (pumpRunning) {
     unsigned long elapsed = millis() - pumpStartMs;
@@ -498,6 +592,7 @@ SensorData readSensors() {
 
   d.soilRaw     = readSoilRaw();
   d.soilPercent = soilRawToPercent(d.soilRaw);
+  d.soilOk      = d.soilRaw >= SOIL_RAW_MIN && d.soilRaw <= SOIL_RAW_MAX;
   return d;
 }
 
@@ -511,6 +606,27 @@ void printSensors(const SensorData &d) {
   Serial.printf(" | Dat: %d %% (raw %d)\n", d.soilPercent, d.soilRaw);
 }
 
+// In cảnh báo ở mỗi lần đo khi cảm biến mất kết nối, và báo 1 lần khi có lại
+void checkSensors(const SensorData &d) {
+  static bool dhtFault = false, soilFault = false;
+
+  if (!d.dhtOk) {
+    Serial.printf("!! CANH BAO: khong ket noi duoc DHT22 (GPIO%d) - kiem tra day VCC/GND/DATA, tro keo len 10k\n",
+                  DHT_PIN);
+  } else if (dhtFault) {
+    Serial.println("== DHT22 da ket noi lai ==");
+  }
+  dhtFault = !d.dhtOk;
+
+  if (!d.soilOk) {
+    Serial.printf("!! CANH BAO: khong ket noi duoc cam bien do am dat (GPIO%d, raw %d) - kiem tra day VCC/GND/AO\n",
+                  SOIL_PIN, d.soilRaw);
+  } else if (soilFault) {
+    Serial.println("== Cam bien do am dat da ket noi lai ==");
+  }
+  soilFault = !d.soilOk;
+}
+
 void setup() {
   // Tắt bơm trước tiên, ngay khi khởi động
   ledcAttach(PUMP_PIN, PUMP_PWM_FREQ, PUMP_PWM_BITS);
@@ -519,6 +635,11 @@ void setup() {
   Serial.begin(115200);
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW);
+
+  // Nếu nút đang bị giữ/kẹt lúc khởi động thì không bơm, phải nhả ra rồi bấm lại
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  delay(5);
+  buttonRaw = buttonStable = (digitalRead(BUTTON_PIN) == LOW);
 
   analogReadResolution(12);                       // 0-4095
   analogSetPinAttenuation(SOIL_PIN, ADC_11db);    // Dải đo ~0-3.3V
@@ -535,9 +656,15 @@ void setup() {
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.printf("Dang ket noi WiFi \"%s\"", WIFI_SSID);
   unsigned long wifiStart = millis();
+  unsigned long lastDotMs = wifiStart;
   while (WiFi.status() != WL_CONNECTED && millis() - wifiStart < WIFI_CONNECT_TIMEOUT_MS) {
-    delay(250);
-    Serial.print(".");
+    buttonUpdate();   // Nút bấm vẫn dùng được trong lúc chờ WiFi
+    pumpUpdate();
+    if (millis() - lastDotMs >= 250) {
+      lastDotMs = millis();
+      Serial.print(".");
+    }
+    delay(5);
   }
   Serial.println();
   if (WiFi.status() != WL_CONNECTED) {
@@ -549,12 +676,14 @@ void setup() {
   mqtt.setBufferSize(1024);  // Mặc định 256 byte, không đủ cho gói JSON cấu hình
   mqtt.setCallback(onMqttMessage);
   mqtt.setKeepAlive(30);
+  mqtt.setSocketTimeout(5);  // Mặc định 15s: rút ngắn để nút bấm không bị treo lâu khi broker lỗi
 
   lastMeasureMs = millis() - MEASURE_INTERVAL_S * 1000UL;   // Đo ngay ở vòng loop() đầu tiên
 }
 
 // Không dùng deep sleep: board phải thức liên tục để tắt bơm đúng giờ và nhận lệnh từ dashboard.
 void loop() {
+  buttonUpdate(); // Giữ nút để bơm bằng tay
   pumpUpdate();   // Tắt bơm khi hết thời gian tưới
   mqttLoop();
 
@@ -562,6 +691,7 @@ void loop() {
     lastMeasureMs = millis();
     SensorData d = readSensors();
     printSensors(d);
+    checkSensors(d);
     handleIrrigation(d);
   }
   delay(2);       // Nhường CPU cho các task khác

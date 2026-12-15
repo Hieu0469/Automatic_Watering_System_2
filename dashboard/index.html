@@ -219,6 +219,12 @@
   .rules-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   .rules-actions .msg { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
   .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.danger { background: var(--critical); color: #fff; border-color: transparent; }
+  .pump-ctl { display: flex; gap: 8px; margin-top: 8px; }
+  .pump-ctl label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+  .pump-ctl input { width: 68px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); text-align: right; }
+  .pump-ctl input:invalid { border-color: var(--critical); }
+  .pump-ctl .btn { flex: 1; white-space: nowrap; }
   .dirty-dot { display: none; color: var(--warning); font-weight: 700; }
   .dirty .dirty-dot { display: inline; }
 
@@ -299,6 +305,11 @@
       <div class="row"><span class="glyph" id="pumpGlyph">–</span><span class="big" style="font-size:24px" id="pumpState">—</span></div>
       <div class="progress"><div id="pumpBar"></div></div>
       <div class="muted" id="pumpDetail">&nbsp;</div>
+      <div class="pump-ctl">
+        <label><input type="number" id="pumpDur" min="0.5" max="120" step="any" value="10" inputmode="decimal" aria-label="Thời gian bơm (giây)"> giây</label>
+        <button class="btn primary" id="btnPump" disabled>Bật bơm</button>
+      </div>
+      <div class="muted" id="pumpMsg" role="status"></div>
       <div class="muted" id="pumpDecision" style="margin-top:4px"></div>
     </div>
     <div class="card" id="kpi-node">
@@ -308,6 +319,7 @@
         <dt>Lần cuối</dt><dd id="nodeSeen">—</dd>
         <dt>Lần đo số</dt><dd id="nodeSeq">—</dd>
         <dt>DHT22</dt><dd id="nodeDht">—</dd>
+        <dt>Cảm biến đất</dt><dd id="nodeSoil">—</dd>
       </dl>
     </div>
   </section>
@@ -444,7 +456,8 @@
 "use strict";
 // ======================= Cấu hình & trạng thái =======================
 const LEVEL  = ["Thấp", "Vừa", "Cao"];
-const ACTION = ["Không tưới", "Tưới ít", "Tưới nhiều"];
+const ACTION = ["Không tưới", "Tưới ít", "Tưới nhiều", "Thủ công (giữ nút)", "Bật từ dashboard"];
+const MANUAL = 3;   // Chỉ dùng cho trạng thái bơm, không dùng trong bảng luật
 const DEFAULTS = { url: "wss://broker.hivemq.com:8884/mqtt", prefix: "sensornode/demo-7f3a2c", user: "", pass: "" };
 const MAX_HISTORY = 6000;   // ~16 giờ nếu node gửi mỗi 10 giây
 const MAX_EVENTS = 150;
@@ -563,6 +576,11 @@ function handle(sub, msg, retained, now) {
     if (m) { state.stats = Object.assign(m, { at: retained ? null : now }); renderGateway(); }
     return;
   }
+  if (sub === "pump/ack") {
+    const m = parseJSON(msg);
+    if (m) onPumpAck(m);
+    return;
+  }
   if (sub === "pump") {
     const m = parseJSON(msg);
     if (m) onPump(m, retained, now);
@@ -580,6 +598,7 @@ function onData(id, m, retained, now) {
   const rec = {
     ts: now, node: id, seq: m.seq, t: m.t, h: m.h, soil: m.soil, soilRaw: m.soilRaw,
     dhtOk: !!m.dhtOk, rssi: m.rssi, lv: m.lv, action: m.action, pumpBusy: !!m.pumpBusy,
+    soilOk: m.soilOk !== false, blocked: !!m.blocked,
   };
   if (retained) {
     // Giá trị cuối broker lưu lại: chưa biết đo lúc nào nên chỉ hiển thị, không vẽ lên biểu đồ
@@ -589,7 +608,8 @@ function onData(id, m, retained, now) {
   state.history.push(rec);
   if (state.history.length > MAX_HISTORY) state.history.splice(0, state.history.length - MAX_HISTORY);
   state.latest[id] = rec;
-  if (!rec.dhtOk) logEvent("warning", "Đọc DHT22 lỗi", now);
+  if (!rec.dhtOk) logEvent("warning", "Đọc DHT22 lỗi" + (rec.blocked ? " — chặn tưới tự động" : ""), now);
+  if (!rec.soilOk) logEvent("warning", `Cảm biến đất lỗi (ADC ${rec.soilRaw})` + (rec.blocked ? " — chặn tưới tự động" : ""), now);
   saveStore();
   renderAll();
 }
@@ -603,7 +623,8 @@ function onPump(m, retained, now) {
       state.pump = { on: true, action: m.action, start, end: start + m.durationMs, durationMs: m.durationMs, duty: m.duty };
       if (!state.pumpSpans.some((s) => Math.abs(s.start - start) < 1500)) {
         state.pumpSpans.push({ start, end: start + m.durationMs, action: m.action });
-        logEvent("info", `Bật bơm: ${ACTION[m.action] || "?"} trong ${(m.durationMs / 1000).toFixed(1)} giây`, now);
+        logEvent("info", m.action === MANUAL ? "Bật bơm bằng nút bấm"
+          : `Bật bơm: ${ACTION[m.action] || "?"} trong ${(m.durationMs / 1000).toFixed(1)} giây`, now);
       }
     }
   } else {
@@ -664,6 +685,7 @@ function connect() {
 }
 function disconnect() {
   if (state.client) { state.client.end(true); state.client = null; }
+  clearPumpPending();
 }
 
 // ======================= Hiển thị: thẻ số liệu =======================
@@ -699,8 +721,82 @@ function renderKpis() {
   }
 }
 
+function pumpIsOn() {
+  const p = state.pump;
+  return !!(p && p.on && (p.retained || Date.now() < p.end + 3000));
+}
+function canControlPump() {
+  return state.demo || !!(state.client && state.client.connected && state.gwStatus === "online");
+}
+function renderPumpControl() {
+  const on = pumpIsOn(), ready = canControlPump(), b = $("btnPump");
+  b.textContent = pumpCtl.pending ? "Đang gửi…" : on ? "Tắt bơm" : "Bật bơm";
+  b.className = "btn " + (on ? "danger" : "primary");
+  b.disabled = !ready || !!pumpCtl.pending;
+  $("pumpDur").disabled = on || b.disabled;
+  $("pumpMsg").textContent = pumpCtl.msg || (ready ? "" : "Chưa điều khiển được: thiết bị chưa online");
+}
+
+// Gửi lệnh bật/tắt bơm. Thiết bị tự tắt khi hết durationMs nên mất mạng giữa chừng vẫn an toàn.
+const PUMP_MIN_S = 0.5, PUMP_MAX_S = 120;   // Khớp WATER_MIN_MS và REMOTE_MAX_MS trong main.cpp
+const pumpCtl = { pending: null, msg: "", demoTimer: null };
+function sendPump(on) {
+  if (pumpCtl.pending || !canControlPump()) return;
+  const id = Math.random().toString(36).slice(2, 10);
+  const msg = { id, on };
+  if (on) {
+    const sec = $("pumpDur").valueAsNumber;   // NaN nếu để trống hoặc không phải số
+    if (!(sec >= PUMP_MIN_S && sec <= PUMP_MAX_S)) {
+      pumpCtl.msg = `Nhập thời gian từ ${fmtNum(PUMP_MIN_S, 1)} đến ${PUMP_MAX_S} giây`;
+      renderPumpControl();
+      $("pumpDur").focus();
+      return;
+    }
+    msg.durationMs = Math.round(sec * 1000);
+    try { localStorage.setItem("sn.pumpDur", JSON.stringify(sec)); } catch {}
+  }
+  pumpCtl.msg = "";
+  pumpCtl.pending = { id, timer: setTimeout(() => {
+    pumpCtl.pending = null;
+    pumpCtl.msg = "Thiết bị không phản hồi. Hãy kiểm tra bơm trực tiếp và firmware đã là bản mới chưa.";
+    renderPumpControl();
+  }, 8000) };
+  renderPumpControl();
+  // QoS 0, không retain: lệnh bật bơm không được phép đến muộn hoặc lặp lại
+  if (state.demo) setTimeout(() => demoPumpApply(msg), 300);
+  else state.client.publish(settings.prefix + "/pump/set", JSON.stringify(msg), { qos: 0, retain: false });
+}
+function onPumpAck(m) {
+  if (!pumpCtl.pending || m.id !== pumpCtl.pending.id) return;   // Phản hồi cho dashboard khác
+  clearPumpPending();
+  pumpCtl.msg = m.ok ? "" : "Thiết bị từ chối: " + (m.error || "không rõ lý do");
+  renderPumpControl();
+}
+function clearPumpPending() {
+  if (pumpCtl.pending) clearTimeout(pumpCtl.pending.timer);
+  pumpCtl.pending = null; pumpCtl.msg = "";
+}
+function demoPumpApply(m) {
+  if (!state.demo) return;
+  clearTimeout(pumpCtl.demoTimer);
+  const p = state.pump, now = Date.now();
+  const off = () => {
+    if (!state.demo) return;
+    demoSim.pumpEnd = 0;
+    handle("pump", JSON.stringify({ on: false, action: state.pump.action, ranMs: Date.now() - state.pump.start }), false, Date.now());
+  };
+  if (p && p.on) off();
+  if (m.on) {
+    demoSim.pumpEnd = now + m.durationMs;
+    handle("pump", JSON.stringify({ on: true, action: 4, durationMs: m.durationMs, elapsedMs: 0, duty: 100 }), false, now);
+    pumpCtl.demoTimer = setTimeout(off, m.durationMs);
+  }
+  handle("pump/ack", JSON.stringify({ id: m.id, ok: true }), false, now);
+}
+
 function renderPump() {
   if (state.batch) return;
+  renderPumpControl();
   const p = state.pump;
   const now = Date.now();
   if (p && p.on && !p.retained && now < p.end + 3000) {
@@ -708,7 +804,7 @@ function renderPump() {
     setGlyph($("pumpGlyph"), "info");
     $("pumpState").textContent = "Đang tưới";
     $("pumpBar").style.width = Math.min(100, (now - p.start) / p.durationMs * 100) + "%";
-    $("pumpDetail").textContent = `${ACTION[p.action] || ""} · còn ${(left / 1000).toFixed(1)} giây · công suất ${p.duty ?? "?"}%`;
+    $("pumpDetail").textContent = `${ACTION[p.action] || ""} · ${p.action === MANUAL ? "đã chạy " + ((now - p.start) / 1000).toFixed(1) : "còn " + (left / 1000).toFixed(1)} giây · công suất ${p.duty ?? "?"}%`;
   } else if (p && p.on && p.retained) {
     setGlyph($("pumpGlyph"), "warning");
     $("pumpState").textContent = "Đang tưới?";
@@ -727,7 +823,7 @@ function renderPump() {
   if (r && r.lv && r.action != null) {
     $("pumpDecision").textContent =
       `Quyết định gần nhất: ${ACTION[r.action]} (Đất ${LEVEL[r.lv.soil]} · Nhiệt ${LEVEL[r.lv.temp]} · KK ${LEVEL[r.lv.hum]})` +
-      (r.pumpBusy ? " — bỏ qua vì đang tưới" : "");
+      (r.blocked ? " — BỊ CHẶN do lỗi cảm biến" : r.pumpBusy ? " — bỏ qua vì đang tưới" : "");
   } else {
     $("pumpDecision").textContent = "";
   }
@@ -750,6 +846,7 @@ function renderNode() {
   $("nodeSeen").textContent = r ? (r.ts ? fmtAgo(r.ts) : "không rõ (giá trị lưu)") : "—";
   $("nodeSeq").textContent = r ? "#" + r.seq : "—";
   $("nodeDht").textContent = r ? (r.dhtOk ? "Bình thường" : "Lỗi đọc") : "—";
+  $("nodeSoil").textContent = r ? (r.soilOk === false ? "Lỗi kết nối" : "Bình thường") : "—";
 }
 
 function renderNodeSelect() {
@@ -836,7 +933,7 @@ function renderTable() {
       fmtDayHM(r.ts) + ":" + String(new Date(r.ts).getSeconds()).padStart(2, "0"), "#" + r.seq,
       fmtNum(r.t, 1), fmtNum(r.h, 1), fmtNum(r.soil, 0), r.soilRaw ?? "—", r.rssi ?? "—",
       r.lv ? `${LEVEL[r.lv.soil]} / ${LEVEL[r.lv.temp]} / ${LEVEL[r.lv.hum]}` : "—",
-      (ACTION[r.action] ?? "—") + (r.pumpBusy ? " (đang tưới)" : ""),
+      (ACTION[r.action] ?? "—") + (r.blocked ? " (bị chặn: lỗi cảm biến)" : r.pumpBusy ? " (đang tưới)" : ""),
     ];
     for (const c of cells) { const td = document.createElement("td"); td.textContent = c; tr.appendChild(td); }
     tb.appendChild(tr);
@@ -1401,9 +1498,9 @@ function demoStep(now, live) {
   const busy = now < s.pumpEnd;
   const msg = { node: 1, seq: s.seq, t: dhtOk ? +s.t.toFixed(1) : null, h: dhtOk ? +s.h.toFixed(1) : null,
     soil: Math.round(s.soil), soilRaw: Math.round(3500 - s.soil * 22), dhtOk, rssi: -55 - Math.round(Math.random() * 15),
-    lv, action, pumpBusy: busy };
+    lv, action, pumpBusy: busy, soilOk: true, blocked: !dhtOk };
   handle("node/1/data", JSON.stringify(msg), false, now);
-  if (action && !busy) {
+  if (action && !busy && dhtOk) {
     const dur = action === 2 ? config.waterMuchMs : config.waterLittleMs;
     s.pumpEnd = now + dur;
     s.soil = Math.min(95, s.soil + (action === 2 ? 14 : 7));
@@ -1434,6 +1531,7 @@ function startDemo() {
 }
 function stopDemo() {
   clearInterval(demoTimer); demoTimer = null;
+  clearTimeout(pumpCtl.demoTimer);
   state.demo = false;
   state.gwStatus = null; state.stats = null; state.pump = null;
   resetConfigToDefault();   // Bỏ cấu hình giả lập, chờ cấu hình thật từ thiết bị
@@ -1453,6 +1551,10 @@ $("rangeSeg").addEventListener("click", (e) => {
   hoverIdx = null;
   renderCharts(); renderTable();
 });
+$("btnPump").addEventListener("click", () => sendPump(!pumpIsOn()));
+$("pumpDur").value = loadJSON("sn.pumpDur", 10);   // Nhớ thời gian đã dùng lần trước
+$("pumpDur").addEventListener("input", () => { pumpCtl.msg = ""; renderPumpControl(); });
+$("pumpDur").addEventListener("keydown", (e) => { if (e.key === "Enter" && !pumpIsOn()) sendPump(true); });
 $("nodeSel").addEventListener("change", (e) => { state.node = Number(e.target.value); hoverIdx = null; renderAll(); });
 $("btnTable").addEventListener("click", (e) => {
   const on = $("tableCard").classList.toggle("show");
@@ -1460,9 +1562,9 @@ $("btnTable").addEventListener("click", (e) => {
   renderTable();
 });
 $("btnCsv").addEventListener("click", () => {
-  const head = "thoi_gian,node,seq,nhiet_do_C,do_am_kk_pct,do_am_dat_pct,adc_dat,rssi_dBm,dht_ok,muc_dat,muc_nhiet,muc_kk,quyet_dinh\n";
+  const head = "thoi_gian,node,seq,nhiet_do_C,do_am_kk_pct,do_am_dat_pct,adc_dat,rssi_dBm,dht_ok,dat_ok,bi_chan,muc_dat,muc_nhiet,muc_kk,quyet_dinh\n";
   const body = rowsInRange().map((r) => [new Date(r.ts).toISOString(), r.node, r.seq, r.t ?? "", r.h ?? "", r.soil, r.soilRaw, r.rssi,
-    r.dhtOk ? 1 : 0, r.lv ? LEVEL[r.lv.soil] : "", r.lv ? LEVEL[r.lv.temp] : "", r.lv ? LEVEL[r.lv.hum] : "", ACTION[r.action] ?? ""].join(",")).join("\n");
+    r.dhtOk ? 1 : 0, r.soilOk === false ? 0 : 1, r.blocked ? 1 : 0, r.lv ? LEVEL[r.lv.soil] : "", r.lv ? LEVEL[r.lv.temp] : "", r.lv ? LEVEL[r.lv.hum] : "", ACTION[r.action] ?? ""].join(",")).join("\n");
   const blob = new Blob(["﻿" + head + body], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
