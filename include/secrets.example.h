@@ -1,5 +1,5 @@
 #pragma once
-// ===== CẤU HÌNH WIFI + MQTT CHO GATEWAY =====
+// ===== CẤU HÌNH WIFI + MQTT CHO ESP32 =====
 // Copy file này thành include/secrets.h rồi điền thông tin thật.
 // include/secrets.h đã nằm trong .gitignore nên mật khẩu không bị commit lên git.
 
@@ -7,7 +7,7 @@
 #define WIFI_PASS      "Mat_khau_WiFi"
 
 // Broker MQTT. Mặc định dùng broker công cộng miễn phí của HiveMQ để thử nghiệm:
-//   - Gateway kết nối TCP:        broker.hivemq.com:1883
+//   - ESP32 kết nối TCP:          broker.hivemq.com:1883
 //   - Dashboard kết nối WebSocket: wss://broker.hivemq.com:8884/mqtt
 // Broker công cộng thì AI CŨNG ĐỌC ĐƯỢC dữ liệu: chỉ dùng để thử, dùng thật nên
 // tự dựng Mosquitto/EMQX hoặc dùng broker có tài khoản (HiveMQ Cloud, EMQX Cloud...).

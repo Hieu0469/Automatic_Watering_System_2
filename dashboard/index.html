@@ -30,6 +30,8 @@
     --seg-2: #cfcfca;
     --seg-3: #b9b9b3;
     --accent: #257de0;
+    --water-1: #b6d5f8; --water-1-text: #0e3d7e;
+    --water-2: #2370cd; --water-2-text: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root:where(:not([data-theme="light"])) {
@@ -40,6 +42,7 @@
       --good-text: #0aac23;
       --pump-band: rgba(51, 140, 237, 0.16); --mid-band: rgba(255, 255, 255, 0.035);
       --seg-1: #2c2c2c; --seg-2: #3a3a3a; --seg-3: #4a4a4a; --accent: #338ced;
+      --water-1: #1757ac; --water-1-text: #efefef; --water-2: #6aabf1; --water-2-text: #0b1a2e;
     }
   }
   :root[data-theme="dark"] {
@@ -50,6 +53,7 @@
     --good-text: #0aac23;
     --pump-band: rgba(51, 140, 237, 0.16); --mid-band: rgba(255, 255, 255, 0.035);
     --seg-1: #2c2c2c; --seg-2: #3a3a3a; --seg-3: #4a4a4a; --accent: #338ced;
+    --water-1: #1757ac; --water-1-text: #efefef; --water-2: #6aabf1; --water-2-text: #0b1a2e;
   }
 
   * { box-sizing: border-box; }
@@ -179,6 +183,45 @@
   #tableCard { display: none; }
   #tableCard.show { display: block; }
 
+  /* ----- Trình chỉnh luật tưới ----- */
+  #rulesCard { margin-bottom: 12px; }
+  .rules-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .rules-head h2 { font-size: 15px; color: var(--text); margin: 0; }
+  .rules-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rules-top select { border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; background: var(--surface); min-width: 260px; }
+  .thr-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 16px; }
+  @media (max-width: 900px) { .thr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .thr-grid { grid-template-columns: 1fr; } }
+  fieldset { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px 10px; margin: 0; min-width: 0; }
+  legend { font-size: 13px; font-weight: 600; padding: 0 4px; display: flex; align-items: center; gap: 6px; }
+  fieldset label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text-2); margin-top: 6px; }
+  fieldset input { width: 84px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); text-align: right; font-variant-numeric: tabular-nums; }
+  fieldset input:invalid, fieldset input.bad { border-color: var(--critical); box-shadow: 0 0 0 1px var(--critical); }
+  .rules-sub { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
+  .rule-grids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 10px; }
+  @media (max-width: 900px) { .rule-grids { grid-template-columns: 1fr; } }
+  .rule-grid { border-collapse: separate; border-spacing: 4px; width: 100%; table-layout: fixed; }
+  .rule-grid caption { text-align: left; font-weight: 600; font-size: 13px; padding: 0 4px 2px; }
+  .rule-grid caption .muted { font-weight: 400; }
+  .rule-grid th { font-size: 11.5px; font-weight: 500; color: var(--text-2); text-align: center; padding: 0; border: 0; position: static; background: none; white-space: normal; }
+  .rule-grid th[scope="row"] { text-align: right; padding-right: 4px; width: 92px; }
+  .rule-grid td { padding: 0; border: 0; }
+  .rc { width: 100%; min-height: 38px; border-radius: 6px; border: 0; cursor: pointer; font-size: 12.5px; font-weight: 600; }
+  .rc.a0 { background: var(--surface-2); color: var(--text-2); font-weight: 500; }
+  .rc.a1 { background: var(--water-1); color: var(--water-1-text); }
+  .rc.a2 { background: var(--water-2); color: var(--water-2-text); }
+  .rc:hover { filter: brightness(1.06); }
+  .rc:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .rc.current { outline: 2px solid var(--text); outline-offset: 2px; }
+  .rule-legend { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--text-2); margin-top: 8px; }
+  .rule-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 5px; }
+  .preview { margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
+  .rules-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .rules-actions .msg { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .dirty-dot { display: none; color: var(--warning); font-weight: 700; }
+  .dirty .dirty-dot { display: inline; }
+
   dialog { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); padding: 20px; width: min(480px, 92vw); }
   dialog::backdrop { background: rgba(0,0,0,.35); }
   dialog h3 { margin: 0 0 12px; }
@@ -198,7 +241,7 @@
     </div>
     <div class="spacer"></div>
     <span class="chip" id="chipMqtt"><span class="glyph">…</span><span>MQTT: chưa kết nối</span></span>
-    <span class="chip" id="chipGw"><span class="glyph">?</span><span>Gateway: chưa rõ</span></span>
+    <span class="chip" id="chipGw"><span class="glyph">?</span><span>Thiết bị: chưa rõ</span></span>
     <button class="btn" id="btnTheme" title="Đổi giao diện sáng/tối">Giao diện: Tự động</button>
     <button class="btn" id="btnSettings">⚙ Cài đặt</button>
   </header>
@@ -222,6 +265,7 @@
     <label for="nodeSel" id="nodeSelLabel" hidden>Node</label>
     <select id="nodeSel" hidden></select>
     <span class="spacer" style="flex:1"></span>
+    <button class="btn" id="btnRules" aria-pressed="false">Luật tưới</button>
     <button class="btn" id="btnTable" aria-pressed="false">Bảng dữ liệu</button>
     <button class="btn" id="btnCsv">Tải CSV</button>
     <button class="btn" id="btnDemo">Mô phỏng</button>
@@ -258,15 +302,70 @@
       <div class="muted" id="pumpDecision" style="margin-top:4px"></div>
     </div>
     <div class="card" id="kpi-node">
-      <h2>Node cảm biến</h2>
+      <h2>Cảm biến</h2>
       <div class="row"><span class="glyph" id="nodeGlyph">?</span><span style="font-weight:650;font-size:16px" id="nodeState">Chưa có dữ liệu</span></div>
       <dl class="kv">
         <dt>Lần cuối</dt><dd id="nodeSeen">—</dd>
-        <dt>Gói số</dt><dd id="nodeSeq">—</dd>
-        <dt>Tín hiệu ESP-NOW</dt><dd id="nodeRssi">—</dd>
-        <dt>Mất gói</dt><dd id="nodeLost">—</dd>
+        <dt>Lần đo số</dt><dd id="nodeSeq">—</dd>
         <dt>DHT22</dt><dd id="nodeDht">—</dd>
       </dl>
+    </div>
+  </section>
+
+  <section class="card" id="rulesCard" hidden aria-label="Luật tưới và ngưỡng cảm biến">
+    <div class="rules-head">
+      <h2>Luật tưới &amp; ngưỡng cảm biến <span class="dirty-dot" title="Có thay đổi chưa gửi">●</span></h2>
+      <span class="muted" id="rulesActive"></span>
+    </div>
+    <div class="rules-top">
+      <label for="plantSel" class="muted">Giống cây</label>
+      <select id="plantSel"></select>
+      <button class="btn" id="btnPlantSave">Lưu thành giống cây mới…</button>
+      <button class="btn" id="btnPlantDel" hidden>Xoá giống này</button>
+    </div>
+    <p class="muted" id="plantNote" style="margin:6px 0 0"></p>
+
+    <div class="thr-grid">
+      <fieldset>
+        <legend><span class="key soil"></span>Độ ẩm đất (%)</legend>
+        <label>Thấp khi dưới <input type="number" id="in-soilLow" min="0" max="100" step="1" required></label>
+        <label>Cao khi trên <input type="number" id="in-soilHigh" min="0" max="100" step="1" required></label>
+      </fieldset>
+      <fieldset>
+        <legend><span class="key temp"></span>Nhiệt độ (°C)</legend>
+        <label>Thấp khi dưới <input type="number" id="in-tempLow" min="-20" max="60" step="0.5" required></label>
+        <label>Cao khi trên <input type="number" id="in-tempHigh" min="-20" max="60" step="0.5" required></label>
+      </fieldset>
+      <fieldset>
+        <legend><span class="key hum"></span>Độ ẩm không khí (%)</legend>
+        <label>Thấp khi dưới <input type="number" id="in-humLow" min="0" max="100" step="1" required></label>
+        <label>Cao khi trên <input type="number" id="in-humHigh" min="0" max="100" step="1" required></label>
+      </fieldset>
+      <fieldset>
+        <legend>Thời gian bơm (giây)</legend>
+        <label>Tưới ít <input type="number" id="in-waterLittle" min="0.5" max="120" step="0.5" required></label>
+        <label>Tưới nhiều <input type="number" id="in-waterMuch" min="0.5" max="120" step="0.5" required></label>
+      </fieldset>
+    </div>
+
+    <p class="rules-sub">Bảng quyết định</p>
+    <p class="muted" style="margin:0">Bấm vào ô để đổi: Không tưới → Tưới ít → Tưới nhiều. Mỗi bảng ứng với một mức độ ẩm đất; hàng là nhiệt độ, cột là độ ẩm không khí. Ô có viền đậm là trường hợp của số đo hiện tại.</p>
+    <div class="rule-grids" id="ruleGrids"></div>
+    <div class="rule-legend">
+      <span><i style="background:var(--surface-2)"></i>Không tưới</span>
+      <span><i style="background:var(--water-1)"></i>Tưới ít</span>
+      <span><i style="background:var(--water-2)"></i>Tưới nhiều</span>
+      <span class="spacer" style="flex:1"></span>
+      <button class="btn" data-fill="0">Đặt cả bảng: Không tưới</button>
+    </div>
+    <div class="preview" id="rulesPreview"></div>
+
+    <div class="rules-actions">
+      <span class="msg" id="rulesMsg"></span>
+      <span class="spacer" style="flex:1"></span>
+      <button class="btn" id="btnRulesUndo">Hoàn tác thay đổi</button>
+      <button class="btn" id="btnRulesReset">Khôi phục mặc định</button>
+      <button class="btn primary" id="btnRulesSend">Gửi xuống thiết bị</button>
     </div>
   </section>
 
@@ -291,19 +390,19 @@
       <ul class="log" id="log"></ul>
     </div>
     <div class="card">
-      <h2>Gateway</h2>
+      <h2>Thiết bị (ESP32)</h2>
       <dl class="kv">
         <dt>Trạng thái</dt><dd id="gwState">—</dd>
         <dt>WiFi RSSI</dt><dd id="gwRssi">—</dd>
-        <dt>Kênh WiFi / ESP-NOW</dt><dd id="gwCh">—</dd>
+        <dt>Kênh WiFi</dt><dd id="gwCh">—</dd>
         <dt>IP</dt><dd id="gwIp">—</dd>
         <dt>Thời gian chạy</dt><dd id="gwUp">—</dd>
-        <dt>Gói đã nhận</dt><dd id="gwRx">—</dd>
-        <dt>Gói bị mất</dt><dd id="gwLost">—</dd>
+        <dt>Số lần đo</dt><dd id="gwReads">—</dd>
+        <dt>Lỗi đọc DHT22</dt><dd id="gwDhtErr">—</dd>
         <dt>RAM trống</dt><dd id="gwHeap">—</dd>
         <dt>Cập nhật</dt><dd id="gwAt">—</dd>
       </dl>
-      <h2 style="margin-top:14px">Ngưỡng phân mức (từ gateway)</h2>
+      <h2 style="margin-top:14px">Cấu hình tưới đang chạy (từ thiết bị)</h2>
       <dl class="kv" id="cfgList"></dl>
     </div>
   </section>
@@ -313,8 +412,8 @@
     <div class="table-wrap">
       <table>
         <thead><tr>
-          <th>Thời gian</th><th>Gói</th><th>Nhiệt độ °C</th><th>Độ ẩm KK %</th><th>Đất %</th>
-          <th>ADC đất</th><th>RSSI dBm</th><th>Mức Đất/Nhiệt/KK</th><th>Quyết định</th>
+          <th>Thời gian</th><th>Lần đo</th><th>Nhiệt độ °C</th><th>Độ ẩm KK %</th><th>Đất %</th>
+          <th>ADC đất</th><th>WiFi dBm</th><th>Mức Đất/Nhiệt/KK</th><th>Quyết định</th>
         </tr></thead>
         <tbody id="tbody"></tbody>
       </table>
@@ -351,13 +450,33 @@ const MAX_HISTORY = 6000;   // ~16 giờ nếu node gửi mỗi 10 giây
 const MAX_EVENTS = 150;
 
 const settings = Object.assign({}, DEFAULTS, loadJSON("sn.settings", {}));
-// Giá trị mặc định giống receiver.cpp; gateway gửi bản thật qua topic gateway/config
-const config = { soilLow: 40, soilHigh: 70, tempLow: 25, tempHigh: 32, humLow: 80, humHigh: 90,
-                 waterLittleMs: 2000, waterMuchMs: 4000, sleepS: 10 };
+// Giá trị mặc định giống main.cpp; thiết bị gửi bản thật qua topic gateway/config
+// Bảng luật viết gọn: 3 khối (đất Thấp / Vừa / Cao), mỗi khối 3 hàng nhiệt độ (Thấp/Vừa/Cao),
+// mỗi hàng 3 ký tự cho độ ẩm KK (Thấp/Vừa/Cao). N = không tưới, L = tưới ít, M = tưới nhiều.
+const R = (str) => str.replace(/[^NLM]/g, "").split("").map((ch) => "NLM".indexOf(ch));
+const DEFAULT_CONFIG = { plant: "Mac dinh", soilLow: 40, soilHigh: 70, tempLow: 25, tempHigh: 32, humLow: 80, humHigh: 90,
+                         waterLittleMs: 2000, waterMuchMs: 4000, rules: R("MML MLN LNN / LLN LNN LNN / NNN NNN NNN") };
+const config = Object.assign({ sleepS: 10, rev: null }, structuredClone(DEFAULT_CONFIG));
+
+// Mẫu luật theo giống cây: chỉ là điểm khởi đầu, nên chỉnh lại theo đất, chậu và khí hậu thực tế.
+const PLANT_PRESETS = [
+  { name: "Mặc định (theo code gốc)", cfg: DEFAULT_CONFIG },
+  { name: "Rau ăn lá (cải, xà lách, rau muống)", cfg: { soilLow: 50, soilHigh: 80, tempLow: 20, tempHigh: 30, humLow: 60, humHigh: 85,
+      waterLittleMs: 3000, waterMuchMs: 6000, rules: R("MMM MMM MML / LLN LLL LLL / NNN NNN NNN") } },
+  { name: "Cà chua, ớt, dưa leo", cfg: { soilLow: 40, soilHigh: 70, tempLow: 18, tempHigh: 30, humLow: 60, humHigh: 80,
+      waterLittleMs: 3000, waterMuchMs: 6000, rules: R("MLL MML MMM / LNN LLN LLN / NNN NNN NNN") } },
+  { name: "Hoa lan (trồng giá thể)", cfg: { soilLow: 30, soilHigh: 60, tempLow: 20, tempHigh: 30, humLow: 60, humHigh: 80,
+      waterLittleMs: 1500, waterMuchMs: 3000, rules: R("LLN LLL MLL / NNN LNN LLN / NNN NNN NNN") } },
+  { name: "Sen đá, xương rồng", cfg: { soilLow: 10, soilHigh: 30, tempLow: 18, tempHigh: 35, humLow: 40, humHigh: 70,
+      waterLittleMs: 1500, waterMuchMs: 3000, rules: R("LLN LLN LLN / NNN NNN NNN / NNN NNN NNN") } },
+  { name: "Cỏ, cây cảnh sân vườn", cfg: { soilLow: 35, soilHigh: 65, tempLow: 22, tempHigh: 33, humLow: 60, humHigh: 85,
+      waterLittleMs: 4000, waterMuchMs: 8000, rules: R("MLL MML MMM / LNN LLN LLL / NNN NNN NNN") } },
+];
+const CFG_KEYS = ["soilLow", "soilHigh", "tempLow", "tempHigh", "humLow", "humHigh", "waterLittleMs", "waterMuchMs"];
 
 const state = {
   history: [], pumpSpans: [], events: [],
-  latest: {}, nodeStatus: {}, node: null,
+  latest: {}, node: null,
   gwStatus: null, stats: null, pump: null,
   rangeMin: 60, demo: false, client: null, conn: "idle", batch: false,
 };
@@ -419,7 +538,7 @@ function handle(sub, msg, retained, now) {
   if (sub === "gateway/status") {
     if (!retained && state.gwStatus !== msg) {
       logEvent(msg === "online" ? "good" : "critical",
-               msg === "online" ? "Gateway đã kết nối MQTT" : "Gateway mất kết nối (LWT từ broker)", now);
+               msg === "online" ? "Thiết bị đã kết nối MQTT" : "Thiết bị mất kết nối (LWT từ broker)", now);
     }
     state.gwStatus = msg;
     renderGateway();
@@ -427,7 +546,16 @@ function handle(sub, msg, retained, now) {
   }
   if (sub === "gateway/config") {
     const m = parseJSON(msg);
-    if (m) { Object.assign(config, m); renderAll(); }
+    if (m) {
+      Object.assign(config, m);
+      if (!rules.dirty) loadForm(configToForm(), false);
+      renderAll();
+    }
+    return;
+  }
+  if (sub === "gateway/config/ack") {
+    const m = parseJSON(msg);
+    if (m) onConfigAck(m, now);
     return;
   }
   if (sub === "gateway/stats") {
@@ -440,20 +568,10 @@ function handle(sub, msg, retained, now) {
     if (m) onPump(m, retained, now);
     return;
   }
-  const mm = sub.match(/^node\/(\d+)\/(data|status)$/);
+  const mm = sub.match(/^node\/(\d+)\/data$/);
   if (!mm) return;
   const id = Number(mm[1]);
   if (state.node == null) state.node = id;
-  if (mm[2] === "status") {
-    const prev = state.nodeStatus[id];
-    state.nodeStatus[id] = msg;
-    if (!retained && prev !== msg) {
-      logEvent(msg === "online" ? "good" : "critical",
-               msg === "online" ? `Node ${id} đã kết nối với gateway` : `Node ${id} mất tín hiệu`, now);
-    }
-    renderNode(); renderNodeSelect();
-    return;
-  }
   const m = parseJSON(msg);
   if (m) onData(id, m, retained, now);
 }
@@ -461,7 +579,7 @@ function handle(sub, msg, retained, now) {
 function onData(id, m, retained, now) {
   const rec = {
     ts: now, node: id, seq: m.seq, t: m.t, h: m.h, soil: m.soil, soilRaw: m.soilRaw,
-    dhtOk: !!m.dhtOk, rssi: m.rssi, lost: m.lost || 0, lv: m.lv, action: m.action, pumpBusy: !!m.pumpBusy,
+    dhtOk: !!m.dhtOk, rssi: m.rssi, lv: m.lv, action: m.action, pumpBusy: !!m.pumpBusy,
   };
   if (retained) {
     // Giá trị cuối broker lưu lại: chưa biết đo lúc nào nên chỉ hiển thị, không vẽ lên biểu đồ
@@ -471,8 +589,7 @@ function onData(id, m, retained, now) {
   state.history.push(rec);
   if (state.history.length > MAX_HISTORY) state.history.splice(0, state.history.length - MAX_HISTORY);
   state.latest[id] = rec;
-  if (rec.lost > 0) logEvent("warning", `Mất ${rec.lost} gói từ node ${id} (trước gói #${rec.seq})`, now);
-  if (!rec.dhtOk) logEvent("warning", `Node ${id}: đọc DHT22 lỗi`, now);
+  if (!rec.dhtOk) logEvent("warning", "Đọc DHT22 lỗi", now);
   saveStore();
   renderAll();
 }
@@ -596,7 +713,7 @@ function renderPump() {
     setGlyph($("pumpGlyph"), "warning");
     $("pumpState").textContent = "Đang tưới?";
     $("pumpBar").style.width = "0";
-    $("pumpDetail").textContent = "Trạng thái cũ do broker lưu, chờ gateway cập nhật";
+    $("pumpDetail").textContent = "Trạng thái cũ do broker lưu, chờ thiết bị cập nhật";
   } else {
     setGlyph($("pumpGlyph"), "off");
     $("pumpState").textContent = p ? "Đang tắt" : "—";
@@ -622,26 +739,22 @@ function renderNode() {
   if (state.batch) return;
   const id = state.node;
   const r = id != null ? state.latest[id] : null;
-  const status = id != null ? state.nodeStatus[id] : null;
   const stale = r && r.ts && Date.now() - r.ts > nodeTimeoutMs();
-  if (!r && !status) {
+  if (!r) {
     setGlyph($("nodeGlyph"), "none"); $("nodeState").textContent = "Chưa có dữ liệu";
-  } else if (status === "offline" || stale) {
-    setGlyph($("nodeGlyph"), "critical"); $("nodeState").textContent = `Node ${id} mất tín hiệu`;
+  } else if (state.gwStatus === "offline" || stale) {
+    setGlyph($("nodeGlyph"), "critical"); $("nodeState").textContent = "Mất tín hiệu";
   } else {
-    setGlyph($("nodeGlyph"), "good"); $("nodeState").textContent = `Node ${id} hoạt động`;
+    setGlyph($("nodeGlyph"), "good"); $("nodeState").textContent = "Đang hoạt động";
   }
   $("nodeSeen").textContent = r ? (r.ts ? fmtAgo(r.ts) : "không rõ (giá trị lưu)") : "—";
   $("nodeSeq").textContent = r ? "#" + r.seq : "—";
-  $("nodeRssi").textContent = r && r.rssi != null ? r.rssi + " dBm" : "—";
-  const lost = state.history.filter((x) => x.node === id).reduce((s, x) => s + (x.lost || 0), 0);
-  $("nodeLost").textContent = r ? lost + " gói" : "—";
   $("nodeDht").textContent = r ? (r.dhtOk ? "Bình thường" : "Lỗi đọc") : "—";
 }
 
 function renderNodeSelect() {
   if (state.batch) return;
-  const ids = [...new Set([...Object.keys(state.latest), ...Object.keys(state.nodeStatus)].map(Number))].sort((a, b) => a - b);
+  const ids = Object.keys(state.latest).map(Number).sort((a, b) => a - b);
   const sel = $("nodeSel");
   const show = ids.length > 1;
   sel.hidden = !show; $("nodeSelLabel").hidden = !show;
@@ -659,25 +772,26 @@ function renderGateway() {
   if (state.batch) return;
   const st = state.gwStatus;
   setChip($("chipGw"), st === "online" ? "good" : st === "offline" ? "critical" : "none",
-          "Gateway: " + (st === "online" ? "online" : st === "offline" ? "offline" : "chưa rõ"));
+          "Thiết bị: " + (st === "online" ? "online" : st === "offline" ? "offline" : "chưa rõ"));
   $("gwState").textContent = st || "—";
   const s = state.stats;
   $("gwRssi").textContent = s ? s.wifiRssi + " dBm" : "—";
   $("gwCh").textContent = s ? String(s.channel) : "—";
   $("gwIp").textContent = s ? s.ip : "—";
   $("gwUp").textContent = s ? fmtDur(s.uptimeS + (s.at ? (Date.now() - s.at) / 1000 : 0)) : "—";
-  $("gwRx").textContent = s ? s.rx : "—";
-  $("gwLost").textContent = s ? s.lost : "—";
+  $("gwReads").textContent = s ? s.reads ?? "—" : "—";
+  $("gwDhtErr").textContent = s ? s.dhtErr ?? "—" : "—";
   $("gwHeap").textContent = s ? Math.round(s.heap / 1024) + " KB" : "—";
   $("gwAt").textContent = s ? (s.at ? fmtAgo(s.at) : "giá trị lưu") : "—";
   const cl = $("cfgList");
   cl.textContent = "";
   const rows = [
+    ["Giống cây", plantDisplay(config.plant) + (config.rev != null ? ` (rev ${config.rev})` : "")],
     ["Độ ẩm đất", `${config.soilLow} – ${config.soilHigh} %`],
     ["Nhiệt độ", `${config.tempLow} – ${config.tempHigh} °C`],
     ["Độ ẩm KK", `${config.humLow} – ${config.humHigh} %`],
     ["Tưới ít / nhiều", `${config.waterLittleMs / 1000} / ${config.waterMuchMs / 1000} giây`],
-    ["Chu kỳ node", `${config.sleepS} giây`],
+    ["Chu kỳ đo", `${config.sleepS} giây`],
   ];
   for (const [k, v] of rows) {
     const dt = document.createElement("dt"); dt.textContent = k;
@@ -906,7 +1020,7 @@ function showHover(i) {
     if (v == null) u.dot.setAttribute("visibility", "hidden");
     else { u.dot.setAttribute("visibility", "visible"); u.dot.setAttribute("cx", x); u.dot.setAttribute("cy", u.Y(v)); }
     u.tipVal.textContent = v == null ? "Không có số đo" : `${fmtNum(v, c.dec)} ${c.unit}`;
-    u.tipSub.textContent = `${c.name} · ${fmtTime(r.ts)} · gói #${r.seq}`;
+    u.tipSub.textContent = `${c.name} · ${fmtTime(r.ts)} · lần đo #${r.seq}`;
     const w = Math.max(u.tipVal.getComputedTextLength(), u.tipSub.getComputedTextLength()) + 16;
     u.tipBg.setAttribute("width", w);
     let tx = x + 10;
@@ -923,16 +1037,354 @@ function renderAll() {
   if (state.batch) return;
   $("prefixLabel").textContent = "Topic: " + settings.prefix + "/#";
   renderKpis(); renderPump(); renderNode(); renderNodeSelect(); renderGateway(); renderLog();
-  renderCharts(); renderTable();
+  renderCharts(); renderTable(); renderRulesStatus(); renderRuleGrids(); renderPreview();
+}
+
+// ======================= Trình chỉnh luật tưới =======================
+// Gửi cấu hình mới vào P/gateway/config/set; thiết bị kiểm tra, lưu flash, trả lời ở P/gateway/config/ack
+// rồi phát lại P/gateway/config. Biểu mẫu chỉ tự nạp lại từ thiết bị khi không có thay đổi chưa gửi.
+const rules = { form: null, dirty: false, pending: null };
+const SOIL_NAME = ["Đất Thấp", "Đất Vừa", "Đất Cao"];
+const CELL_TEXT = ["Không", "Tưới ít", "Tưới nhiều"];
+const loadPlants = () => loadJSON("sn.plants", []);
+const plantDisplay = (p) => (!p || p === "Mac dinh" ? "Mặc định" : p);
+// Thiết bị lưu tên tối đa 95 byte UTF-8: cắt theo ký tự để không vượt quá
+function clipName(name) {
+  let out = "";
+  for (const ch of name) {
+    if (new TextEncoder().encode(out + ch).length > 95) break;
+    out += ch;
+  }
+  return out;
+}
+
+function configToForm() {
+  const f = { plant: config.plant };
+  for (const k of CFG_KEYS) f[k] = config[k];
+  f.rules = (config.rules || DEFAULT_CONFIG.rules).slice();
+  return f;
+}
+
+function loadForm(f, dirty) {
+  rules.form = structuredClone(f);
+  const set = (id, v) => { $(id).value = v; $(id).classList.remove("bad"); };
+  for (const k of ["soilLow", "soilHigh", "tempLow", "tempHigh", "humLow", "humHigh"]) set("in-" + k, f[k]);
+  set("in-waterLittle", f.waterLittleMs / 1000);
+  set("in-waterMuch", f.waterMuchMs / 1000);
+  setDirty(dirty);
+  renderPlantSelect();
+  renderRuleGrids(); renderPreview();
+}
+
+function readInputs() {
+  const f = rules.form;
+  const num = (id) => { const v = $(id).value.trim(); return v === "" ? NaN : Number(v); };
+  for (const k of ["soilLow", "soilHigh", "tempLow", "tempHigh", "humLow", "humHigh"]) f[k] = num("in-" + k);
+  f.waterLittleMs = Math.round(num("in-waterLittle") * 1000);
+  f.waterMuchMs = Math.round(num("in-waterMuch") * 1000);
+}
+
+// Cùng điều kiện với applyConfigJson() trong main.cpp
+function validateForm(f) {
+  const bad = [];
+  const pair = (lo, hi, min, max, name) => {
+    const ok = Number.isFinite(f[lo]) && Number.isFinite(f[hi]) && f[lo] >= min && f[lo] < f[hi] && f[hi] <= max;
+    if (!ok) bad.push([lo, hi, `${name}: cần ${min} ≤ Thấp < Cao ≤ ${max}`]);
+  };
+  pair("soilLow", "soilHigh", 0, 100, "Độ ẩm đất");
+  pair("tempLow", "tempHigh", -20, 60, "Nhiệt độ");
+  pair("humLow", "humHigh", 0, 100, "Độ ẩm KK");
+  for (const [k, id] of [["waterLittleMs", "waterLittle"], ["waterMuchMs", "waterMuch"]]) {
+    if (!(f[k] >= 500 && f[k] <= 120000)) bad.push([id, null, "Thời gian bơm phải từ 0,5 đến 120 giây"]);
+  }
+  document.querySelectorAll("#rulesCard fieldset input").forEach((el) => el.classList.remove("bad"));
+  for (const [a, b] of bad) {
+    $("in-" + a).classList.add("bad");
+    if (b) $("in-" + b).classList.add("bad");
+  }
+  return bad.length ? bad[0][2] : null;
+}
+
+function setDirty(d) {
+  rules.dirty = d;
+  $("rulesCard").classList.toggle("dirty", d);
+  renderRulesStatus();
+}
+
+function setRulesMsg(level, text) {
+  const el = $("rulesMsg");
+  el.textContent = "";
+  if (!text) return;
+  const g = document.createElement("span"); setGlyph(g, level);
+  const t = document.createElement("span"); t.textContent = text;
+  el.append(g, t);
+}
+
+function renderRulesStatus() {
+  if (state.batch) return;
+  const active = config.rev != null
+    ? `Đang chạy trên thiết bị: ${plantDisplay(config.plant)} (rev ${config.rev})`
+    : "Chưa nhận được cấu hình từ thiết bị — đang hiển thị giá trị mặc định";
+  $("rulesActive").textContent = active;
+  const busy = !!rules.pending;
+  $("btnRulesSend").disabled = busy || !rules.form;
+  $("btnRulesReset").disabled = busy;
+  $("btnRulesUndo").disabled = !rules.dirty || busy;
+}
+
+function renderPlantSelect() {
+  const sel = $("plantSel");
+  const cur = rules.form ? rules.form.plant : null;
+  sel.textContent = "";
+  const add = (parent, value, text) => {
+    const o = document.createElement("option");
+    o.value = value; o.textContent = text;
+    parent.appendChild(o);
+    return o;
+  };
+  const g1 = document.createElement("optgroup"); g1.label = "Mẫu có sẵn";
+  PLANT_PRESETS.forEach((p, i) => add(g1, "preset:" + i, p.name));
+  sel.appendChild(g1);
+  const mine = loadPlants();
+  if (mine.length) {
+    const g2 = document.createElement("optgroup"); g2.label = "Giống tự tạo (lưu trong trình duyệt)";
+    mine.forEach((p, i) => add(g2, "mine:" + i, p.name));
+    sel.appendChild(g2);
+  }
+  // Chọn đúng mục theo tên giống đang ở biểu mẫu; không khớp thì thêm một mục riêng
+  let match = [...sel.querySelectorAll("option")].find((o) =>
+    o.textContent === cur || (o.value === "preset:0" && (cur === "Mac dinh" || cur === PLANT_PRESETS[0].name)));
+  if (!match && cur) match = add(sel, "current", cur + " (đang dùng)");
+  if (match) match.selected = true;
+  const isMine = sel.value.startsWith("mine:");
+  $("btnPlantDel").hidden = !isMine;
+  $("plantNote").textContent = sel.value.startsWith("preset:") && sel.value !== "preset:0"
+    ? "Mẫu là gợi ý ban đầu. Hãy theo dõi biểu đồ vài ngày rồi chỉnh ngưỡng cho hợp với đất, chậu và khí hậu thực tế."
+    : "";
+}
+
+function currentLevels(f) {
+  const r = state.node != null ? state.latest[state.node] : null;
+  if (!r || r.soil == null) return null;
+  const ok = (x) => Number.isFinite(x);
+  if (![f.soilLow, f.soilHigh, f.tempLow, f.tempHigh, f.humLow, f.humHigh].every(ok)) return null;
+  return {
+    r,
+    soil: classify(r.soil, f.soilLow, f.soilHigh),
+    temp: r.dhtOk && r.t != null ? classify(r.t, f.tempLow, f.tempHigh) : 1,
+    hum: r.dhtOk && r.h != null ? classify(r.h, f.humLow, f.humHigh) : 1,
+  };
+}
+
+function renderRuleGrids() {
+  if (state.batch || !rules.form) return;
+  const f = rules.form;
+  const host = $("ruleGrids");
+  const focusedIdx = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.idx : null;
+  host.textContent = "";
+  const cur = currentLevels(f);
+  const range = (lo, hi, unit, lv) => lv === 0 ? `< ${lo}${unit}` : lv === 2 ? `> ${hi}${unit}` : `${lo}–${hi}${unit}`;
+  for (let s = 0; s < 3; s++) {
+    const tbl = document.createElement("table");
+    tbl.className = "rule-grid";
+    const cap = document.createElement("caption");
+    cap.textContent = SOIL_NAME[s] + " ";
+    const capSub = document.createElement("span");
+    capSub.className = "muted";
+    capSub.textContent = "(" + range(f.soilLow, f.soilHigh, "%", s) + ")";
+    cap.appendChild(capSub);
+    tbl.appendChild(cap);
+    const thead = document.createElement("tr");
+    thead.appendChild(document.createElement("th"));
+    for (let h = 0; h < 3; h++) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = "KK " + LEVEL[h].toLowerCase() + " " + range(f.humLow, f.humHigh, "%", h);
+      thead.appendChild(th);
+    }
+    tbl.appendChild(thead);
+    for (let t = 0; t < 3; t++) {
+      const tr = document.createElement("tr");
+      const th = document.createElement("th");
+      th.scope = "row";
+      th.textContent = "Nhiệt " + LEVEL[t].toLowerCase() + " " + range(f.tempLow, f.tempHigh, "°", t);
+      tr.appendChild(th);
+      for (let h = 0; h < 3; h++) {
+        const idx = s * 9 + t * 3 + h;
+        const a = f.rules[idx];
+        const td = document.createElement("td");
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "rc a" + a + (cur && cur.soil === s && cur.temp === t && cur.hum === h ? " current" : "");
+        b.dataset.idx = idx;
+        b.textContent = CELL_TEXT[a];
+        b.setAttribute("aria-label", `${SOIL_NAME[s]}, nhiệt độ ${LEVEL[t]}, độ ẩm không khí ${LEVEL[h]}: ${ACTION[a]}. Bấm để đổi.`);
+        td.appendChild(b);
+        tr.appendChild(td);
+      }
+      tbl.appendChild(tr);
+    }
+    host.appendChild(tbl);
+  }
+  if (focusedIdx != null) { const el = host.querySelector(`[data-idx="${focusedIdx}"]`); if (el) el.focus(); }
+}
+
+function renderPreview() {
+  if (state.batch || !rules.form) return;
+  const f = rules.form;
+  const cur = currentLevels(f);
+  const el = $("rulesPreview");
+  if (!cur) { el.textContent = "Chưa có số đo để thử luật — khi có dữ liệu, ở đây sẽ hiện quyết định tưới theo luật đang chỉnh."; return; }
+  const a = f.rules[cur.soil * 9 + cur.temp * 3 + cur.hum];
+  const r = cur.r;
+  const dur = a === 1 ? f.waterLittleMs : a === 2 ? f.waterMuchMs : 0;
+  el.textContent =
+    `Thử với số đo hiện tại (đất ${fmtNum(r.soil, 0)}% · ${r.dhtOk ? fmtNum(r.t, 1) + "°C · " + fmtNum(r.h, 1) + "%" : "DHT22 lỗi → coi nhiệt độ và KK là Vừa"}): ` +
+    `Đất ${LEVEL[cur.soil]} · Nhiệt ${LEVEL[cur.temp]} · KK ${LEVEL[cur.hum]} → ${ACTION[a]}` +
+    (dur ? ` trong ${fmtNum(dur / 1000, 1)} giây` : "") + ".";
+}
+
+function onFormEdit() {
+  if (!rules.form) return;
+  readInputs();
+  setDirty(true);
+  setRulesMsg(null, "");
+  validateForm(rules.form);
+  renderRuleGrids(); renderPreview();
+}
+
+function sendConfig(payload) {
+  if (rules.pending) return;
+  const id = Math.random().toString(36).slice(2, 10);
+  if (!state.demo && !(state.client && state.client.connected)) {
+    setRulesMsg("critical", "Chưa kết nối MQTT, không gửi được.");
+    return;
+  }
+  rules.pending = { id, timer: setTimeout(() => {
+    rules.pending = null;
+    setRulesMsg("critical", "Thiết bị không phản hồi sau 8 giây. Kiểm tra thiết bị đang online và đã nạp firmware mới có hỗ trợ đổi luật.");
+    renderRulesStatus();
+  }, 8000) };
+  setRulesMsg("info", "Đang gửi xuống thiết bị…");
+  renderRulesStatus();
+  const msg = JSON.stringify(Object.assign({ id }, payload));
+  if (state.demo) setTimeout(() => demoGatewayApply(msg), 400);
+  else state.client.publish(settings.prefix + "/gateway/config/set", msg, { qos: 1, retain: false });
+}
+
+function onConfigAck(m, now) {
+  if (!rules.pending || m.id !== rules.pending.id) return;   // Phản hồi cho dashboard khác
+  clearTimeout(rules.pending.timer);
+  rules.pending = null;
+  if (m.ok) {
+    setDirty(false);   // Gói gateway/config tiếp theo sẽ nạp lại biểu mẫu
+    setRulesMsg("good", `Thiết bị đã áp dụng và lưu cấu hình (rev ${m.rev}).`);
+    logEvent("good", `Đổi luật tưới: ${plantDisplay(rules.form && rules.form.plant)} (rev ${m.rev})`, now);
+  } else {
+    setRulesMsg("critical", "Thiết bị từ chối: " + (m.error || "không rõ lý do"));
+  }
+  renderRulesStatus();
+}
+
+// Ở chế độ mô phỏng: giả lập phần xử lý của thiết bị
+function demoGatewayApply(msg) {
+  const m = JSON.parse(msg);
+  const next = m.reset ? Object.assign({}, structuredClone(DEFAULT_CONFIG)) : configToForm();
+  for (const k of ["plant", ...CFG_KEYS, "rules"]) if (m[k] !== undefined) next[k] = m[k];
+  const err = validateForm(next);
+  const now = Date.now();
+  if (err) { handle("gateway/config/ack", JSON.stringify({ id: m.id, ok: false, error: err, rev: config.rev }), false, now); return; }
+  const rev = (config.rev || 0) + 1;
+  handle("gateway/config/ack", JSON.stringify({ id: m.id, ok: true, rev }), false, now);
+  handle("gateway/config", JSON.stringify(Object.assign(next, { rev, sleepS: config.sleepS })), false, now);
+}
+
+$("btnRules").addEventListener("click", (e) => {
+  const card = $("rulesCard");
+  card.hidden = !card.hidden;
+  e.currentTarget.setAttribute("aria-pressed", String(!card.hidden));
+  if (!card.hidden) { renderRuleGrids(); renderPreview(); card.scrollIntoView({ behavior: "smooth", block: "start" }); }
+});
+document.querySelectorAll("#rulesCard fieldset input").forEach((el) => el.addEventListener("input", onFormEdit));
+$("ruleGrids").addEventListener("click", (e) => {
+  const b = e.target.closest(".rc");
+  if (!b || !rules.form) return;
+  const i = Number(b.dataset.idx);
+  rules.form.rules[i] = (rules.form.rules[i] + 1) % 3;
+  setDirty(true);
+  setRulesMsg(null, "");
+  renderRuleGrids(); renderPreview();
+});
+document.querySelector('[data-fill="0"]').addEventListener("click", () => {
+  if (!rules.form) return;
+  rules.form.rules = rules.form.rules.map(() => 0);
+  setDirty(true);
+  renderRuleGrids(); renderPreview();
+});
+$("plantSel").addEventListener("change", (e) => {
+  const v = e.target.value;
+  let p = null;
+  if (v.startsWith("preset:")) p = PLANT_PRESETS[Number(v.slice(7))];
+  else if (v.startsWith("mine:")) p = loadPlants()[Number(v.slice(5))];
+  if (!p) return;
+  const f = Object.assign(structuredClone(p.cfg), { plant: v === "preset:0" ? "Mac dinh" : p.name });
+  loadForm(f, true);
+  validateForm(rules.form);
+  setRulesMsg("info", "Đã nạp mẫu vào biểu mẫu. Bấm “Gửi xuống thiết bị” để áp dụng.");
+});
+$("btnPlantSave").addEventListener("click", () => {
+  if (!rules.form) return;
+  readInputs();
+  const err = validateForm(rules.form);
+  if (err) { setRulesMsg("critical", err); return; }
+  let name = (prompt("Tên giống cây cho bộ luật này:", rules.form.plant === "Mac dinh" ? "" : rules.form.plant) || "").trim();
+  if (!name) return;
+  name = clipName(name);
+  const mine = loadPlants().filter((p) => p.name !== name);
+  const cfg = {};
+  for (const k of CFG_KEYS) cfg[k] = rules.form[k];
+  cfg.rules = rules.form.rules.slice();
+  mine.push({ name, cfg });
+  localStorage.setItem("sn.plants", JSON.stringify(mine));
+  rules.form.plant = name;
+  setDirty(true);
+  renderPlantSelect();
+  setRulesMsg("good", `Đã lưu “${name}” trong trình duyệt. Bấm “Gửi xuống thiết bị” để áp dụng.`);
+});
+$("btnPlantDel").addEventListener("click", () => {
+  const v = $("plantSel").value;
+  if (!v.startsWith("mine:")) return;
+  const mine = loadPlants();
+  const p = mine[Number(v.slice(5))];
+  if (!p || !confirm(`Xoá giống “${p.name}” khỏi trình duyệt này?`)) return;
+  mine.splice(Number(v.slice(5)), 1);
+  localStorage.setItem("sn.plants", JSON.stringify(mine));
+  renderPlantSelect();
+});
+$("btnRulesUndo").addEventListener("click", () => { loadForm(configToForm(), false); setRulesMsg(null, ""); });
+$("btnRulesReset").addEventListener("click", () => {
+  if (!confirm("Khôi phục ngưỡng và bảng luật mặc định (trong code firmware) trên thiết bị?")) return;
+  sendConfig({ reset: true });
+});
+$("btnRulesSend").addEventListener("click", () => {
+  readInputs();
+  const err = validateForm(rules.form);
+  if (err) { setRulesMsg("critical", err); return; }
+  const f = rules.form;
+  const payload = { plant: clipName(f.plant || "Mac dinh"), rules: f.rules.slice() };
+  for (const k of CFG_KEYS) payload[k] = f[k];
+  sendConfig(payload);
+});
+
+function resetConfigToDefault() {
+  Object.assign(config, structuredClone(DEFAULT_CONFIG), { rev: null });
+  if (rules.pending) { clearTimeout(rules.pending.timer); rules.pending = null; }
+  loadForm(configToForm(), false);
+  setRulesMsg(null, "");
 }
 
 // ======================= Chế độ mô phỏng =======================
-// Sinh dữ liệu giả cùng định dạng gateway gửi, đi qua đúng hàm handle() như dữ liệu thật.
-const RULES = [
-  [[2, 2, 1], [2, 1, 0], [1, 0, 0]],
-  [[1, 1, 0], [1, 0, 0], [1, 0, 0]],
-  [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
-];
+// Sinh dữ liệu giả cùng định dạng thiết bị gửi, đi qua đúng hàm handle() như dữ liệu thật.
 let demoTimer = null, demoSim = null;
 function demoStep(now, live) {
   const s = demoSim;
@@ -943,15 +1395,13 @@ function demoStep(now, live) {
   s.soil = Math.max(5, s.soil - 0.12 - Math.random() * 0.08);
   s.seq++;
   const dhtOk = Math.random() > 0.01;
-  const lost = Math.random() > 0.985 ? 1 : 0;
-  s.seq += lost;
   const lv = { soil: classify(s.soil, config.soilLow, config.soilHigh), temp: dhtOk ? classify(s.t, config.tempLow, config.tempHigh) : 1,
                hum: dhtOk ? classify(s.h, config.humLow, config.humHigh) : 1 };
-  const action = RULES[lv.soil][lv.temp][lv.hum];
+  const action = config.rules[lv.soil * 9 + lv.temp * 3 + lv.hum];
   const busy = now < s.pumpEnd;
   const msg = { node: 1, seq: s.seq, t: dhtOk ? +s.t.toFixed(1) : null, h: dhtOk ? +s.h.toFixed(1) : null,
     soil: Math.round(s.soil), soilRaw: Math.round(3500 - s.soil * 22), dhtOk, rssi: -55 - Math.round(Math.random() * 15),
-    lost, lv, action, pumpBusy: busy };
+    lv, action, pumpBusy: busy };
   handle("node/1/data", JSON.stringify(msg), false, now);
   if (action && !busy) {
     const dur = action === 2 ? config.waterMuchMs : config.waterLittleMs;
@@ -965,14 +1415,15 @@ function demoStep(now, live) {
 function startDemo() {
   disconnect();
   state.demo = true;
-  state.history = []; state.pumpSpans = []; state.events = []; state.latest = {}; state.nodeStatus = {};
+  state.history = []; state.pumpSpans = []; state.events = []; state.latest = {};
   state.node = 1; state.pump = null;
+  resetConfigToDefault();
   $("demoBanner").classList.add("show");
   $("btnDemo").setAttribute("aria-pressed", "true");
   setConn("idle");
   handle("gateway/status", "online", false, Date.now());
-  handle("gateway/stats", JSON.stringify({ uptimeS: 7200, wifiRssi: -61, channel: 6, ip: "192.168.1.50", rx: 720, lost: 4, heap: 210000 }), false, Date.now());
-  handle("node/1/status", "online", false, Date.now());
+  handle("gateway/stats", JSON.stringify({ uptimeS: 7200, wifiRssi: -61, channel: 6, ip: "192.168.1.50", reads: 720, dhtErr: 4, heap: 210000 }), false, Date.now());
+  handle("gateway/config", JSON.stringify(Object.assign(structuredClone(DEFAULT_CONFIG), { rev: 1, sleepS: config.sleepS })), false, Date.now());
   demoSim = { t: 27, h: 85, soil: 62, seq: 0, pumpEnd: 0 };
   const now = Date.now();
   state.batch = true;   // Sinh ~1000 điểm: tắt vẽ lại đến khi xong
@@ -984,7 +1435,8 @@ function startDemo() {
 function stopDemo() {
   clearInterval(demoTimer); demoTimer = null;
   state.demo = false;
-  state.gwStatus = null; state.stats = null; state.pump = null; state.nodeStatus = {};
+  state.gwStatus = null; state.stats = null; state.pump = null;
+  resetConfigToDefault();   // Bỏ cấu hình giả lập, chờ cấu hình thật từ thiết bị
   $("demoBanner").classList.remove("show");
   $("btnDemo").setAttribute("aria-pressed", "false");
   loadStore();
@@ -1053,7 +1505,7 @@ $("dlg").addEventListener("close", () => {
   settings.pass = $("fPass").value;
   localStorage.setItem("sn.settings", JSON.stringify(settings));
   if (state.demo) { stopDemo(); return; }
-  state.gwStatus = null; state.stats = null; state.pump = null; state.nodeStatus = {};
+  state.gwStatus = null; state.stats = null; state.pump = null;
   loadStore();
   renderAll();
   connect();
@@ -1067,10 +1519,13 @@ new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(r
 
 // ======================= Khởi động =======================
 applyTheme(localStorage.getItem("sn.theme") || "auto");
+loadForm(configToForm(), false);
 loadStore();
 renderAll();
-if (location.hash === "#demo") startDemo();   // Mở index.html#demo để xem thử không cần phần cứng
-else connect();
+// index.html#demo: xem thử không cần phần cứng · #rules: mở sẵn phần luật tưới (ghép được: #demo,rules)
+const HASH = location.hash.slice(1).split(",");
+if (HASH.includes("demo")) startDemo(); else connect();
+if (HASH.includes("rules")) $("btnRules").click();
 </script>
 </body>
 </html>
