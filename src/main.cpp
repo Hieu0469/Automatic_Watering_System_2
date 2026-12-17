@@ -25,7 +25,9 @@
 
 // ===== ĐO CẢM BIẾN =====
 #define NODE_ID            1
-#define MEASURE_INTERVAL_S 10     // Chu kỳ đo + quyết định tưới (giây)
+#define DEFAULT_SAMPLE_S   10     // Chu kỳ đo + quyết định tưới mặc định (giây), đổi được từ dashboard
+#define SAMPLE_MIN_S       2      // DHT22 cần tối thiểu 2 giây giữa 2 lần đọc
+#define SAMPLE_MAX_S       3600   // Tối đa 1 giờ
 #define DHT_WARMUP_MS      2000   // Vừa cấp điện DHT22 cần ~2s để ổn định
 
 // Hiệu chuẩn cảm biến đất. Đo thực tế rồi chỉnh lại: cắm cảm biến ngoài không khí -> SOIL_DRY_VALUE,
@@ -51,6 +53,7 @@ struct SensorData {
 
 DHT dht(DHT_PIN, DHT_TYPE);
 unsigned long lastMeasureMs = 0;
+uint32_t sampleS = DEFAULT_SAMPLE_S;   // Chu kỳ đo đang chạy (giây), lưu trong NVS khoá "sampleS"
 uint32_t measureCount  = 0;   // Tổng số lần đo
 uint32_t dhtErrorCount = 0;   // Số lần đọc DHT22 lỗi
 
@@ -150,8 +153,10 @@ void loadConfig() {
   bool ok = prefs.getUChar("ver", 0) == CFG_NVS_VERSION &&
             prefs.getBytesLength("cfg") == sizeof(IrrigationConfig) &&
             prefs.getBytes("cfg", &cfg, sizeof(cfg)) == sizeof(cfg);
+  uint32_t s = prefs.getULong("sampleS", DEFAULT_SAMPLE_S);
   prefs.end();
   if (!ok) cfg = defaultConfig();
+  sampleS = (s >= SAMPLE_MIN_S && s <= SAMPLE_MAX_S) ? s : DEFAULT_SAMPLE_S;
   cfg.plant[sizeof(cfg.plant) - 1] = '\0';
   Serial.printf("Cau hinh tuoi: %s (rev %lu)%s\n", cfg.plant, (unsigned long)cfg.rev,
                 ok ? "" : " - dung mac dinh");
@@ -161,19 +166,22 @@ void saveConfig() {
   prefs.begin(CFG_NVS_NAMESPACE, false);
   prefs.putUChar("ver", CFG_NVS_VERSION);
   prefs.putBytes("cfg", &cfg, sizeof(cfg));
+  prefs.putULong("sampleS", sampleS);
   prefs.end();
 }
 
 void printConfig() {
-  Serial.printf("  Dat %.0f-%.0f %% | Nhiet %.1f-%.1f *C | KK %.0f-%.0f %% | Tuoi it %.1fs, nhieu %.1fs\n",
+  Serial.printf("  Dat %.0f-%.0f %% | Nhiet %.1f-%.1f *C | KK %.0f-%.0f %% | Tuoi it %.1fs, nhieu %.1fs | Do moi %lus\n",
                 cfg.soilLow, cfg.soilHigh, cfg.tempLow, cfg.tempHigh, cfg.humLow, cfg.humHigh,
-                cfg.waterLittleMs / 1000.0f, cfg.waterMuchMs / 1000.0f);
+                cfg.waterLittleMs / 1000.0f, cfg.waterMuchMs / 1000.0f, (unsigned long)sampleS);
 }
 
 // Đọc cấu hình mới từ JSON (chỉ các trường có mặt mới bị thay). Hợp lệ thì áp dụng + lưu NVS.
 // Trả về false và ghi lý do vào err nếu không hợp lệ; khi đó cấu hình cũ giữ nguyên.
 bool applyConfigJson(JsonDocument &doc, String &err) {
-  IrrigationConfig n = (doc["reset"] | false) ? defaultConfig() : cfg;
+  bool reset = doc["reset"] | false;
+  IrrigationConfig n = reset ? defaultConfig() : cfg;
+  uint32_t newSampleS = reset ? DEFAULT_SAMPLE_S : sampleS;
 
   if (doc["plant"].is<const char *>()) copyUtf8(n.plant, doc["plant"].as<const char *>(), sizeof(n.plant));
   if (doc["soilLow"].is<float>())  n.soilLow  = doc["soilLow"];
@@ -184,6 +192,10 @@ bool applyConfigJson(JsonDocument &doc, String &err) {
   if (doc["humHigh"].is<float>())  n.humHigh  = doc["humHigh"];
   if (doc["waterLittleMs"].is<uint32_t>()) n.waterLittleMs = doc["waterLittleMs"];
   if (doc["waterMuchMs"].is<uint32_t>())   n.waterMuchMs   = doc["waterMuchMs"];
+  if (!doc["sleepS"].isNull()) {
+    if (!doc["sleepS"].is<uint32_t>()) { err = "Chu ky do phai la so nguyen giay"; return false; }
+    newSampleS = doc["sleepS"];
+  }
 
   // rules: mảng phẳng 27 phần tử, thứ tự [đất][nhiệt độ][KK], giá trị 0/1/2
   JsonArray rules = doc["rules"].as<JsonArray>();
@@ -205,9 +217,13 @@ bool applyConfigJson(JsonDocument &doc, String &err) {
       n.waterMuchMs < WATER_MIN_MS || n.waterMuchMs > WATER_MAX_MS) {
     err = "Thoi gian tuoi phai tu 0.5 den 120 giay"; return false;
   }
+  if (newSampleS < SAMPLE_MIN_S || newSampleS > SAMPLE_MAX_S) {
+    err = "Chu ky do phai tu 2 den 3600 giay"; return false;
+  }
 
   n.rev = cfg.rev + 1;
   cfg = n;
+  sampleS = newSampleS;
   saveConfig();
   return true;
 }
@@ -237,7 +253,7 @@ void publishPump();
 // Topic (P = MQTT_TOPIC_PREFIX), "retain" để dashboard mở ra là thấy giá trị cuối ngay:
 //   P/gateway/status        "online" / "offline" (LWT)               retain
 //   P/gateway/config        cấu hình tưới đang chạy (JSON)           retain
-//   P/gateway/config/set    <- dashboard gửi cấu hình mới (thiết bị subscribe)
+//   P/gateway/config/set    <- dashboard gửi cấu hình mới (thiết bị subscribe), gồm cả sleepS = chu kỳ đo (giây)
 //   P/gateway/config/ack    phản hồi: áp dụng được hay bị từ chối
 //   P/gateway/stats         uptime, RSSI WiFi, số lần đo (JSON)      30 giây/lần
 //   P/node/<id>/data        số đo + quyết định tưới (JSON)           retain
@@ -274,7 +290,7 @@ void publishConfig() {
   doc["humLow"]  = r1(cfg.humLow);    doc["humHigh"]  = r1(cfg.humHigh);
   doc["waterLittleMs"] = cfg.waterLittleMs;
   doc["waterMuchMs"]   = cfg.waterMuchMs;
-  doc["sleepS"] = MEASURE_INTERVAL_S;   // Chu kỳ đo, dashboard dùng để phát hiện mất tín hiệu
+  doc["sleepS"] = sampleS;               // Chu kỳ đo, dashboard dùng để phát hiện mất tín hiệu
   JsonArray rules = doc["rules"].to<JsonArray>();
   const uint8_t *flat = &cfg.rules[0][0][0];
   for (int i = 0; i < 27; i++) rules.add(flat[i]);
@@ -678,7 +694,7 @@ void setup() {
   mqtt.setKeepAlive(30);
   mqtt.setSocketTimeout(5);  // Mặc định 15s: rút ngắn để nút bấm không bị treo lâu khi broker lỗi
 
-  lastMeasureMs = millis() - MEASURE_INTERVAL_S * 1000UL;   // Đo ngay ở vòng loop() đầu tiên
+  lastMeasureMs = millis() - sampleS * 1000UL;   // Đo ngay ở vòng loop() đầu tiên
 }
 
 // Không dùng deep sleep: board phải thức liên tục để tắt bơm đúng giờ và nhận lệnh từ dashboard.
@@ -687,7 +703,7 @@ void loop() {
   pumpUpdate();   // Tắt bơm khi hết thời gian tưới
   mqttLoop();
 
-  if (millis() - lastMeasureMs >= MEASURE_INTERVAL_S * 1000UL) {
+  if (millis() - lastMeasureMs >= sampleS * 1000UL) {   // Rút ngắn chu kỳ: đo ngay nếu đã quá hạn
     lastMeasureMs = millis();
     SensorData d = readSensors();
     printSensors(d);

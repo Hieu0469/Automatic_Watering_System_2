@@ -189,7 +189,7 @@
   .rules-head h2 { font-size: 15px; color: var(--text); margin: 0; }
   .rules-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .rules-top select { border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; background: var(--surface); min-width: 260px; }
-  .thr-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 16px; }
+  .thr-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 12px 0 16px; }
   @media (max-width: 900px) { .thr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 480px) { .thr-grid { grid-template-columns: 1fr; } }
   fieldset { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px 10px; margin: 0; min-width: 0; }
@@ -358,6 +358,11 @@
         <label>Tưới ít <input type="number" id="in-waterLittle" min="0.5" max="120" step="0.5" required></label>
         <label>Tưới nhiều <input type="number" id="in-waterMuch" min="0.5" max="120" step="0.5" required></label>
       </fieldset>
+      <fieldset>
+        <legend>Lấy mẫu (giây)</legend>
+        <label>Đo mỗi <input type="number" id="in-sleepS" min="2" max="3600" step="1" required></label>
+        <span class="muted">2–3600 giây, dùng chung cho mọi giống cây</span>
+      </fieldset>
     </div>
 
     <p class="rules-sub">Bảng quyết định</p>
@@ -469,7 +474,8 @@ const settings = Object.assign({}, DEFAULTS, loadJSON("sn.settings", {}));
 const R = (str) => str.replace(/[^NLM]/g, "").split("").map((ch) => "NLM".indexOf(ch));
 const DEFAULT_CONFIG = { plant: "Mac dinh", soilLow: 40, soilHigh: 70, tempLow: 25, tempHigh: 32, humLow: 80, humHigh: 90,
                          waterLittleMs: 2000, waterMuchMs: 4000, rules: R("MML MLN LNN / LLN LNN LNN / NNN NNN NNN") };
-const config = Object.assign({ sleepS: 10, rev: null }, structuredClone(DEFAULT_CONFIG));
+const DEFAULT_SLEEP_S = 10;   // Giống DEFAULT_SAMPLE_S trong main.cpp
+const config = Object.assign({ sleepS: DEFAULT_SLEEP_S, rev: null }, structuredClone(DEFAULT_CONFIG));
 
 // Mẫu luật theo giống cây: chỉ là điểm khởi đầu, nên chỉnh lại theo đất, chậu và khí hậu thực tế.
 const PLANT_PRESETS = [
@@ -1159,15 +1165,18 @@ function configToForm() {
   const f = { plant: config.plant };
   for (const k of CFG_KEYS) f[k] = config[k];
   f.rules = (config.rules || DEFAULT_CONFIG.rules).slice();
+  f.sleepS = config.sleepS;
   return f;
 }
 
 function loadForm(f, dirty) {
   rules.form = structuredClone(f);
+  if (rules.form.sleepS == null) rules.form.sleepS = config.sleepS;   // Mẫu giống cây không chứa chu kỳ đo
   const set = (id, v) => { $(id).value = v; $(id).classList.remove("bad"); };
   for (const k of ["soilLow", "soilHigh", "tempLow", "tempHigh", "humLow", "humHigh"]) set("in-" + k, f[k]);
   set("in-waterLittle", f.waterLittleMs / 1000);
   set("in-waterMuch", f.waterMuchMs / 1000);
+  set("in-sleepS", rules.form.sleepS);
   setDirty(dirty);
   renderPlantSelect();
   renderRuleGrids(); renderPreview();
@@ -1179,6 +1188,7 @@ function readInputs() {
   for (const k of ["soilLow", "soilHigh", "tempLow", "tempHigh", "humLow", "humHigh"]) f[k] = num("in-" + k);
   f.waterLittleMs = Math.round(num("in-waterLittle") * 1000);
   f.waterMuchMs = Math.round(num("in-waterMuch") * 1000);
+  f.sleepS = num("in-sleepS");
 }
 
 // Cùng điều kiện với applyConfigJson() trong main.cpp
@@ -1194,6 +1204,7 @@ function validateForm(f) {
   for (const [k, id] of [["waterLittleMs", "waterLittle"], ["waterMuchMs", "waterMuch"]]) {
     if (!(f[k] >= 500 && f[k] <= 120000)) bad.push([id, null, "Thời gian bơm phải từ 0,5 đến 120 giây"]);
   }
+  if (!(Number.isInteger(f.sleepS) && f.sleepS >= 2 && f.sleepS <= 3600)) bad.push(["sleepS", null, "Chu kỳ đo phải là số nguyên từ 2 đến 3600 giây"]);
   document.querySelectorAll("#rulesCard fieldset input").forEach((el) => el.classList.remove("bad"));
   for (const [a, b] of bad) {
     $("in-" + a).classList.add("bad");
@@ -1386,14 +1397,14 @@ function onConfigAck(m, now) {
 // Ở chế độ mô phỏng: giả lập phần xử lý của thiết bị
 function demoGatewayApply(msg) {
   const m = JSON.parse(msg);
-  const next = m.reset ? Object.assign({}, structuredClone(DEFAULT_CONFIG)) : configToForm();
-  for (const k of ["plant", ...CFG_KEYS, "rules"]) if (m[k] !== undefined) next[k] = m[k];
+  const next = m.reset ? Object.assign({ sleepS: DEFAULT_SLEEP_S }, structuredClone(DEFAULT_CONFIG)) : configToForm();
+  for (const k of ["plant", ...CFG_KEYS, "rules", "sleepS"]) if (m[k] !== undefined) next[k] = m[k];
   const err = validateForm(next);
   const now = Date.now();
   if (err) { handle("gateway/config/ack", JSON.stringify({ id: m.id, ok: false, error: err, rev: config.rev }), false, now); return; }
   const rev = (config.rev || 0) + 1;
   handle("gateway/config/ack", JSON.stringify({ id: m.id, ok: true, rev }), false, now);
-  handle("gateway/config", JSON.stringify(Object.assign(next, { rev, sleepS: config.sleepS })), false, now);
+  handle("gateway/config", JSON.stringify(Object.assign(next, { rev })), false, now);
 }
 
 $("btnRules").addEventListener("click", (e) => {
@@ -1424,7 +1435,8 @@ $("plantSel").addEventListener("change", (e) => {
   if (v.startsWith("preset:")) p = PLANT_PRESETS[Number(v.slice(7))];
   else if (v.startsWith("mine:")) p = loadPlants()[Number(v.slice(5))];
   if (!p) return;
-  const f = Object.assign(structuredClone(p.cfg), { plant: v === "preset:0" ? "Mac dinh" : p.name });
+  const f = Object.assign(structuredClone(p.cfg), { plant: v === "preset:0" ? "Mac dinh" : p.name,
+                                                      sleepS: rules.form ? rules.form.sleepS : config.sleepS });
   loadForm(f, true);
   validateForm(rules.form);
   setRulesMsg("info", "Đã nạp mẫu vào biểu mẫu. Bấm “Gửi xuống thiết bị” để áp dụng.");
@@ -1460,7 +1472,7 @@ $("btnPlantDel").addEventListener("click", () => {
 });
 $("btnRulesUndo").addEventListener("click", () => { loadForm(configToForm(), false); setRulesMsg(null, ""); });
 $("btnRulesReset").addEventListener("click", () => {
-  if (!confirm("Khôi phục ngưỡng và bảng luật mặc định (trong code firmware) trên thiết bị?")) return;
+  if (!confirm("Khôi phục ngưỡng, bảng luật và chu kỳ đo mặc định (trong code firmware) trên thiết bị?")) return;
   sendConfig({ reset: true });
 });
 $("btnRulesSend").addEventListener("click", () => {
@@ -1470,6 +1482,7 @@ $("btnRulesSend").addEventListener("click", () => {
   const f = rules.form;
   const payload = { plant: clipName(f.plant || "Mac dinh"), rules: f.rules.slice() };
   for (const k of CFG_KEYS) payload[k] = f[k];
+  payload.sleepS = f.sleepS;
   sendConfig(payload);
 });
 
